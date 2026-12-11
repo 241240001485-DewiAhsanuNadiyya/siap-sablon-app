@@ -2,24 +2,264 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use App\Models\User;
+use App\Models\KategoriProduk;
+use App\Models\KatalogHarga;
+use App\Models\AturanTarifTambahan;
+use App\Models\KomponenHpp;
+use App\Models\MasterTahapanProduksi;
+use App\Models\AturanLoyalty;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // 1. Akun Pengguna Awal (Owner, Admin, Kepala Produksi, Operator)
+        User::insert([
+            [
+                'name' => 'Owner December Screen Printing',
+                'email' => 'owner@decembersablon.id',
+                'google_id' => null,
+                'pin' => null,
+                'role' => 'owner',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'Dewi Ahsanu Nadiyya (Admin)',
+                'email' => 'admin@decembersablon.id',
+                'google_id' => null,
+                'pin' => null,
+                'role' => 'admin',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'Kepala Produksi',
+                'email' => null,
+                'google_id' => null,
+                'pin' => Hash::make('1234'),
+                'role' => 'kepala_produksi',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'Operator Sablon 1',
+                'email' => null,
+                'google_id' => null,
+                'pin' => Hash::make('1111'),
+                'role' => 'operator',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // 2. Kategori Produk
+        $kaosBiasa = KategoriProduk::create([
+            'nama_kategori' => 'Kaos Biasa (Combed)',
+            'butuh_kain_ukuran' => true,
+            'is_active' => true,
+        ]);
+
+        $maklun = KategoriProduk::create([
+            'nama_kategori' => 'Jasa Sablon Saja (Maklun)',
+            'butuh_kain_ukuran' => false,
+            'is_active' => true,
+        ]);
+
+        // 3. Katalog Harga Sampel
+        $ukuranStandar = ['S', 'M', 'L', 'XL'];
+        foreach ($ukuranStandar as $uk) {
+            KatalogHarga::create([
+                'kategori_id' => $kaosBiasa->id,
+                'jenis_kain' => 'Cotton Combed 30s',
+                'model_lengan' => 'pendek',
+                'ukuran' => $uk,
+                'harga_jual' => 65000,
+                'hpp_kain' => 32000,
+                'is_active' => true,
+            ]);
+            KatalogHarga::create([
+                'kategori_id' => $kaosBiasa->id,
+                'jenis_kain' => 'Cotton Combed 30s',
+                'model_lengan' => 'panjang',
+                'ukuran' => $uk,
+                'harga_jual' => 72000,
+                'hpp_kain' => 36000,
+                'is_active' => true,
+            ]);
+        }
+
+        KatalogHarga::create([
+            'kategori_id' => $kaosBiasa->id,
+            'jenis_kain' => 'Cotton Combed 30s',
+            'model_lengan' => 'pendek',
+            'ukuran' => 'XXL',
+            'harga_jual' => 70000,
+            'hpp_kain' => 36000,
+            'is_active' => true,
+        ]);
+
+        KatalogHarga::create([
+            'kategori_id' => $maklun->id,
+            'nama_paket' => 'Paket Jasa Sablon Plastisol (Maklun)',
+            'harga_jual' => 25000,
+            'hpp_kain' => 0,
+            'is_active' => true,
+        ]);
+
+        // 4. Aturan Tarif Tambahan
+        AturanTarifTambahan::insert([
+            [
+                'nama_aturan' => 'Ekstra Warna Sablon (> 2 Warna)',
+                'tipe_aturan' => 'melebihi_batas',
+                'batas_gratis' => 2,
+                'tarif_per_pcs' => 3000,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_aturan' => 'Ekstra Sisi Cetak (> 1 Sisi)',
+                'tipe_aturan' => 'melebihi_batas',
+                'batas_gratis' => 1,
+                'tarif_per_pcs' => 5000,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_aturan' => 'Efek Tinta Khusus (Puff / High Density)',
+                'tipe_aturan' => 'pilihan_opsional',
+                'batas_gratis' => 0,
+                'tarif_per_pcs' => 5000,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        // 5. Komponen HPP (Estimasi Biaya)
+        KomponenHpp::insert([
+            [
+                'nama_komponen' => 'Tinta Sablon & Obat Afdruk',
+                'kelompok_biaya' => 'produksi',
+                'satuan_hitung' => 'per_pcs',
+                'nilai_biaya' => 3500,
+                'berlaku_maklun' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_komponen' => 'Film Kalkir & Screen',
+                'kelompok_biaya' => 'produksi',
+                'satuan_hitung' => 'per_artikel',
+                'nilai_biaya' => 25000,
+                'berlaku_maklun' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_komponen' => 'Upah Jahit & Obras',
+                'kelompok_biaya' => 'produksi',
+                'satuan_hitung' => 'per_pcs',
+                'nilai_biaya' => 7500,
+                'berlaku_maklun' => false,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_komponen' => 'Plastik Kemasan & Hangtag',
+                'kelompok_biaya' => 'produksi',
+                'satuan_hitung' => 'per_pcs',
+                'nilai_biaya' => 1000,
+                'berlaku_maklun' => false,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'nama_komponen' => 'Alokasi Listrik & Operasional Workshop',
+                'kelompok_biaya' => 'opex',
+                'satuan_hitung' => 'persentase_omzet',
+                'nilai_biaya' => 5.00,
+                'berlaku_maklun' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        // 6. Master Tahapan Produksi (Total Bobot = 100%)
+        MasterTahapanProduksi::insert([
+            [
+                'urutan' => 1,
+                'nama_tahapan' => 'Pecah Warna & Cetak Film',
+                'bobot_persen' => 15,
+                'berlaku_maklun' => true,
+                'status_publik_label' => 'Persiapan Desain & Film',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'urutan' => 2,
+                'nama_tahapan' => 'Afdruk Screen',
+                'bobot_persen' => 15,
+                'berlaku_maklun' => true,
+                'status_publik_label' => 'Pembuatan Cetakan Screen',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'urutan' => 3,
+                'nama_tahapan' => 'Proses Sablon & Curing',
+                'bobot_persen' => 35,
+                'berlaku_maklun' => true,
+                'status_publik_label' => 'Sedang Disablon',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'urutan' => 4,
+                'nama_tahapan' => 'Potong Kain & Jahit',
+                'bobot_persen' => 20,
+                'berlaku_maklun' => false,
+                'status_publik_label' => 'Proses Penjahitan',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'urutan' => 5,
+                'nama_tahapan' => 'Quality Control & Packing',
+                'bobot_persen' => 15,
+                'berlaku_maklun' => true,
+                'status_publik_label' => 'Pengecekan Akhir & Siap Diambil',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        // 7. Aturan Loyalty Poin
+        AturanLoyalty::create([
+            'is_active' => true,
+            'syarat_minimal_qty' => 12,
+            'nominal_per_poin' => 100000,
+            'nilai_tukar_per_poin' => 2500,
+            'masa_berlaku_hari' => 365,
         ]);
     }
 }
