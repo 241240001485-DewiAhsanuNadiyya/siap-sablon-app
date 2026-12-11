@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PesananController;
 use App\Http\Controllers\Api\PembayaranController;
 use App\Http\Controllers\Api\PublikController;
+use App\Http\Controllers\Api\SpkController;
 
 // Endpoint Publik
 Route::prefix('auth')->group(function () {
@@ -19,10 +20,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
-    // Modul Admin & Owner (Pesanan & Pembayaran)
+    // Modul Admin & Owner (Pesanan, Pembayaran & Prioritas SPK)
     Route::middleware('role:owner,admin')->group(function () {
         Route::get('/pesanan', [PesananController::class, 'index']);
         Route::post('/pesanan', [PesananController::class, 'store']);
         Route::post('/pesanan/{id}/pembayaran', [PembayaranController::class, 'store']);
+        Route::patch('/spk/{id}/prioritas', [SpkController::class, 'aturPrioritas']);
+        Route::post('/pesanan/{id}/hpp-realisasi', [SpkController::class, 'catatHppRealisasi']);
     });
+
+    // Modul Workshop Produksi (Semua Staf Terautentikasi)
+    Route::get('/spk', [SpkController::class, 'index']);
+    Route::post('/spk/{id}/tahapan', [SpkController::class, 'updateTahapan']);
 });
