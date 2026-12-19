@@ -18,6 +18,10 @@
             </button>
         </div>
 
+        <div v-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700">
+            {{ errorMsg }}
+        </div>
+
         <!-- Ringkasan Kartu Kas -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="bg-white border border-slate-200 rounded-2xl p-5">
@@ -45,7 +49,7 @@
                 <div>
                     <label class="block text-xs font-bold text-[#18202C] mb-1.5">Tanggal</label>
                     <input
-                        v-model="form.tanggal"
+                        v-model="form.tanggal_transaksi"
                         type="date"
                         required
                         class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
@@ -53,13 +57,9 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[#18202C] mb-1.5">Jenis</label>
-                    <select
-                        v-model="form.jenis"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
-                    >
-                        <option value="masuk">Kas Masuk</option>
-                        <option value="keluar">Kas Keluar / HPP</option>
-                    </select>
+                    <div class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600">
+                        Kas Keluar
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[#18202C] mb-1.5">Kategori</label>
@@ -67,12 +67,10 @@
                         v-model="form.kategori"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
                     >
-                        <option v-if="form.jenis === 'masuk'" value="Pembayaran Pesanan">Pembayaran Pesanan</option>
-                        <option v-if="form.jenis === 'masuk'" value="Lain-lain">Lain-lain</option>
-                        <option v-if="form.jenis === 'keluar'" value="Bahan Kain">Bahan Kain</option>
-                        <option v-if="form.jenis === 'keluar'" value="Tinta & Obat Afdruk">Tinta & Obat Afdruk</option>
-                        <option v-if="form.jenis === 'keluar'" value="Upah Jahit & Obras">Upah Jahit & Obras</option>
-                        <option v-if="form.jenis === 'keluar'" value="Operasional Workshop">Operasional Workshop</option>
+                        <option value="Bahan Kain">Bahan Kain</option>
+                        <option value="Tinta & Obat Afdruk">Tinta & Obat Afdruk</option>
+                        <option value="Upah Jahit & Obras">Upah Jahit & Obras</option>
+                        <option value="Operasional Workshop">Operasional Workshop</option>
                     </select>
                 </div>
                 <div>
@@ -80,7 +78,7 @@
                     <input
                         v-model.number="form.nominal"
                         type="number"
-                        min="1"
+                        min="100"
                         required
                         placeholder="Contoh: 150000"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
@@ -145,19 +143,19 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         <tr v-for="item in transaksiList" :key="item.id" class="hover:bg-slate-50/70 transition">
-                            <td class="py-3 px-5 text-slate-500">{{ formatDate(item.tanggal) }}</td>
+                            <td class="py-3 px-5 text-slate-500">{{ formatDate(item.tanggal_transaksi) }}</td>
                             <td class="py-3 px-4">
                                 <span
                                     class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
-                                    :class="item.jenis === 'masuk' ? 'bg-[#1E293B] text-white' : 'bg-slate-100 text-slate-600'"
+                                    :class="item.jenis_kas === 'masuk' ? 'bg-[#1E293B] text-white' : 'bg-slate-100 text-slate-600'"
                                 >
-                                    {{ item.jenis }}
+                                    {{ item.jenis_kas }}
                                 </span>
                             </td>
-                            <td class="py-3 px-4 font-semibold text-[#18202C]">{{ item.kategori || '-' }}</td>
+                            <td class="py-3 px-4 font-semibold text-[#18202C]">{{ item.kategori_kas || '-' }}</td>
                             <td class="py-3 px-4 text-slate-600">{{ item.keterangan || '-' }}</td>
                             <td class="py-3 px-5 font-bold text-right text-[#18202C]">
-                                {{ item.jenis === 'masuk' ? '+' : '-' }}{{ formatRupiah(item.nominal) }}
+                                {{ item.jenis_kas === 'masuk' ? '+' : '-' }}{{ formatRupiah(item.nominal) }}
                             </td>
                         </tr>
                     </tbody>
@@ -176,10 +174,10 @@ const transaksiList = ref([]);
 const loading = ref(false);
 const submitting = ref(false);
 const showForm = ref(false);
+const errorMsg = ref('');
 
 const form = ref({
-    tanggal: new Date().toISOString().slice(0, 10),
-    jenis: 'keluar',
+    tanggal_transaksi: new Date().toISOString().slice(0, 10),
     kategori: 'Tinta & Obat Afdruk',
     nominal: '',
     keterangan: '',
@@ -192,20 +190,21 @@ const formatDate = (val) => {
 };
 
 const totalMasuk = computed(() =>
-    transaksiList.value.filter((t) => t.jenis === 'masuk').reduce((s, t) => s + Number(t.nominal || 0), 0)
+    transaksiList.value.filter((t) => t.jenis_kas === 'masuk').reduce((s, t) => s + Number(t.nominal || 0), 0)
 );
 const totalKeluar = computed(() =>
-    transaksiList.value.filter((t) => t.jenis === 'keluar').reduce((s, t) => s + Number(t.nominal || 0), 0)
+    transaksiList.value.filter((t) => t.jenis_kas === 'keluar').reduce((s, t) => s + Number(t.nominal || 0), 0)
 );
 const saldoBersih = computed(() => totalMasuk.value - totalKeluar.value);
 
 async function fetchKas() {
     loading.value = true;
+    errorMsg.value = '';
     try {
-        const { data } = await api.get('/keuangan/kas');
-        transaksiList.value = data?.data || data || [];
-    } catch (_) {
-        transaksiList.value = [];
+        const { data } = await api.get('/laporan/keuangan');
+        transaksiList.value = data.riwayat_kas || [];
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Data buku kas gagal dimuat.';
     } finally {
         loading.value = false;
     }
@@ -214,13 +213,18 @@ async function fetchKas() {
 async function simpanTransaksi() {
     submitting.value = true;
     try {
-        await api.post('/keuangan/kas', form.value);
+        await api.post('/laporan/pengeluaran', {
+            kategori: form.value.kategori,
+            nominal: form.value.nominal,
+            tanggal_transaksi: form.value.tanggal_transaksi,
+            keterangan: form.value.keterangan,
+        });
         showForm.value = false;
         form.value.nominal = '';
         form.value.keterangan = '';
         await fetchKas();
     } catch (err) {
-        alert(err?.response?.data?.message || 'Gagal menyimpan transaksi kas. Periksa endpoint /api/keuangan/kas.');
+        errorMsg.value = err?.response?.data?.message || 'Gagal menyimpan transaksi kas.';
     } finally {
         submitting.value = false;
     }

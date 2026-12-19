@@ -22,7 +22,7 @@ const router = createRouter({
         {
             path: '/office',
             component: OfficeLayout,
-            meta: { requiresAuth: true },
+            meta: { requiresAuth: true, roles: ['owner', 'admin'] },
             children: [
                 { path: 'dashboard', component: DashboardView },
                 { path: 'pesanan', component: PesananListView },
@@ -47,8 +47,18 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
     const auth = useAuthStore();
-    if (to.meta.requiresAuth && !auth.isAuthenticated) next('/login');
-    else next();
+    if (to.meta.requiresAuth && !auth.isAuthenticated) {
+        return next('/login');
+    }
+
+    const roles = to.matched.find((route) => route.meta.roles)?.meta.roles;
+    if (roles && !roles.includes(auth.user?.role)) {
+        return next(auth.user?.role === 'operator' || auth.user?.role === 'kepala_produksi'
+            ? '/workshop/spk'
+            : '/login');
+    }
+
+    return next();
 });
 
 export default router;

@@ -29,6 +29,10 @@
             Memuat data pelanggan...
         </div>
 
+        <div v-else-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-5 text-sm text-red-700">
+            {{ errorMsg }}
+        </div>
+
         <div v-else-if="!filteredPelanggan.length" class="bg-white border border-slate-200 rounded-2xl p-10 text-center">
             <Users class="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p class="text-sm font-bold text-[#18202C]">Belum ada data pelanggan</p>
@@ -55,8 +59,8 @@
                             :key="item.id"
                             class="hover:bg-slate-50/70 transition"
                         >
-                            <td class="py-3.5 px-5 font-bold text-[#18202C]">{{ item.nama }}</td>
-                            <td class="py-3.5 px-4 text-slate-600">{{ item.no_hp || '-' }}</td>
+                            <td class="py-3.5 px-5 font-bold text-[#18202C]">{{ item.nama_pelanggan }}</td>
+                            <td class="py-3.5 px-4 text-slate-600">{{ item.no_whatsapp || '-' }}</td>
                             <td class="py-3.5 px-4 text-center">
                                 <span class="px-2.5 py-1 rounded-lg bg-[#1E293B] text-white text-[11px] font-bold">
                                     {{ item.saldo_poin || 0 }} Poin
@@ -73,8 +77,8 @@
             <div class="md:hidden divide-y divide-slate-100">
                 <div v-for="item in filteredPelanggan" :key="item.id" class="p-4 flex items-center justify-between gap-3">
                     <div>
-                        <div class="text-sm font-bold text-[#18202C]">{{ item.nama }}</div>
-                        <div class="text-xs text-slate-400">{{ item.no_hp || '-' }}</div>
+                        <div class="text-sm font-bold text-[#18202C]">{{ item.nama_pelanggan }}</div>
+                        <div class="text-xs text-slate-400">{{ item.no_whatsapp || '-' }}</div>
                     </div>
                     <div class="text-right">
                         <span class="px-2.5 py-1 rounded-lg bg-[#1E293B] text-white text-[11px] font-bold">
@@ -98,6 +102,7 @@ import api from '../../services/api';
 const pelangganList = ref([]);
 const loading = ref(false);
 const search = ref('');
+const errorMsg = ref('');
 
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
@@ -105,19 +110,20 @@ const filteredPelanggan = computed(() => {
     if (!search.value.trim()) return pelangganList.value;
     const q = search.value.toLowerCase();
     return pelangganList.value.filter((p) => {
-        const nama = String(p.nama || '').toLowerCase();
-        const hp = String(p.no_hp || '').toLowerCase();
+        const nama = String(p.nama_pelanggan || '').toLowerCase();
+        const hp = String(p.no_whatsapp || '').toLowerCase();
         return nama.includes(q) || hp.includes(q);
     });
 });
 
 async function fetchPelanggan() {
     loading.value = true;
+    errorMsg.value = '';
     try {
         const { data } = await api.get('/pelanggan');
-        pelangganList.value = data?.data || data || [];
-    } catch (_) {
-        pelangganList.value = [];
+        pelangganList.value = data?.data || [];
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Data pelanggan gagal dimuat.';
     } finally {
         loading.value = false;
     }

@@ -47,6 +47,7 @@
                             <input
                                 v-model="form.tanggal_deadline"
                                 type="date"
+                                :min="hariIni"
                                 required
                                 class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
                             />
@@ -102,7 +103,7 @@
                                 <option value="M">M</option>
                                 <option value="L">L</option>
                                 <option value="XL">XL</option>
-                                <option value="XXL">XXL (+Rp 5.000)</option>
+                                <option value="XXL" :disabled="form.model_lengan === 'panjang'">XXL</option>
                             </select>
                         </div>
                     </div>
@@ -217,12 +218,26 @@
                         </div>
                     </div>
 
+                    <div v-if="(form.nominal_dp || 0) > 0">
+                        <label class="block text-xs font-bold text-[#18202C] mb-1.5">Metode Pembayaran Awal</label>
+                        <select
+                            v-model="form.metode_bayar"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs focus:outline-none focus:border-[#1E293B]"
+                        >
+                            <option value="tunai">Tunai</option>
+                            <option value="transfer_bca">Transfer BCA</option>
+                            <option value="transfer_bri">Transfer BRI</option>
+                            <option value="qris">QRIS</option>
+                        </select>
+                    </div>
+
+                    <p v-if="formError" class="text-xs text-red-600">{{ formError }}</p>
                     <button
                         type="submit"
-                        :disabled="submitting"
+                        :disabled="submitting || loadingCatalog || !selectedKatalog"
                         class="w-full py-3 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-bold transition cursor-pointer disabled:opacity-60"
                     >
-                        {{ submitting ? 'Menyimpan...' : 'Simpan Nota & Terbitkan SPK' }}
+                        {{ submitting ? 'Menyimpan...' : loadingCatalog ? 'Memuat katalog...' : 'Simpan Nota & Terbitkan SPK' }}
                     </button>
                 </div>
             </div>
@@ -231,18 +246,23 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft } from 'lucide-vue-next';
 import api from '../../services/api';
 
 const router = useRouter();
 const submitting = ref(false);
+const hariIni = new Date().toISOString().slice(0, 10);
+const loadingCatalog = ref(true);
+const formError = ref('');
+const katalogList = ref([]);
+const tarifList = ref([]);
 
 const form = ref({
     nama_pelanggan: '',
     no_hp: '',
-    tanggal_deadline: '',
+    tanggal_deadline: hariIni,
     jenis_layanan: 'full_order',
     model_lengan: 'pendek',
     ukuran: 'L',
@@ -253,39 +273,105 @@ const form = ref({
     efek_khusus: false,
     catatan: '',
     nominal_dp: 0,
+    metode_bayar: 'tunai',
 });
 
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
+const selectedKatalog = computed(() => {
+    if (form.value.jenis_layanan === 'maklun') {
+        return katalogList.value.find((item) => item.kategori?.butuh_kain_ukuran === false) || null;
+    }
+
+    return katalogList.value.find((item) =>
+        item.kategori?.butuh_kain_ukuran
+        && item.model_lengan === form.value.model_lengan
+        && item.ukuran === form.value.ukuran
+    ) || null;
+});
+
 const hargaDasar = computed(() => {
-    if (form.value.jenis_layanan === 'maklun') return 25000;
-    if (form.value.model_lengan === 'panjang') return 72000;
-    return form.value.ukuran === 'XXL' ? 70000 : 65000;
+    return Number(selectedKatalog.value?.harga_jual || 0);
 });
 
 const subtotalDasar = computed(() => hargaDasar.value * (form.value.qty || 0));
-const biayaEkstraWarna = computed(() => Math.max(0, (form.value.jumlah_warna || 0) - 2) * 3000 * (form.value.qty || 0));
-const biayaEkstraSisi = computed(() => Math.max(0, (form.value.jumlah_sisi || 0) - 1) * 5000 * (form.value.qty || 0));
-const biayaEfekKhusus = computed(() => (form.value.efek_khusus ? 5000 * (form.value.qty || 0) : 0));
+const biayaEkstraWarna = computed(() => {
+    const aturan = tarifList.value.find((item) => item.tipe_aturan === 'melebihi_batas' && /warna/i.test(item.nama_aturan));
+    return aturan ? Math.max(0, form.value.jumlah_warna - aturan.batas_gratis) * Number(aturan.tarif_per_pcs) * form.value.qty : 0;
+});
+const biayaEkstraSisi = computed(() => {
+    const aturan = tarifList.value.find((item) => item.tipe_aturan === 'melebihi_batas' && /sisi/i.test(item.nama_aturan));
+    return aturan ? Math.max(0, form.value.jumlah_sisi - aturan.batas_gratis) * Number(aturan.tarif_per_pcs) * form.value.qty : 0;
+});
+const biayaEfekKhusus = computed(() => {
+    const aturan = tarifList.value.find((item) => item.tipe_aturan === 'pilihan_opsional');
+    return form.value.efek_khusus && aturan ? Number(aturan.tarif_per_pcs) * form.value.qty : 0;
+});
 const grandTotal = computed(() => subtotalDasar.value + biayaEkstraWarna.value + biayaEkstraSisi.value + biayaEfekKhusus.value);
+
+onMounted(async () => {
+    try {
+        const { data } = await api.get('/katalog');
+        katalogList.value = data.data?.harga || [];
+        tarifList.value = data.data?.tarif_tambahan || [];
+        if (!selectedKatalog.value) {
+            formError.value = 'Produk yang dipilih tidak tersedia di katalog.';
+        }
+    } catch (error) {
+        formError.value = error.response?.data?.message || 'Katalog gagal dimuat.';
+    } finally {
+        loadingCatalog.value = false;
+    }
+});
+
+async function pastikanPelangganId() {
+    const namaDicari = form.value.nama_pelanggan.trim();
+    const { data: pelangganResponse } = await api.get('/pelanggan');
+    const list = pelangganResponse?.data || [];
+    const existing = list.find(
+        (pelanggan) => pelanggan.nama_pelanggan.trim().toLowerCase() === namaDicari.toLowerCase()
+    );
+    if (existing?.id) return existing.id;
+
+    const { data } = await api.post('/pelanggan', {
+        nama_pelanggan: namaDicari,
+        no_whatsapp: form.value.no_hp.trim() || null,
+    });
+    return data.data.id;
+}
 
 async function submitPesanan() {
     submitting.value = true;
+    formError.value = '';
     try {
+        const pelangganId = await pastikanPelangganId();
+        if (!selectedKatalog.value) throw new Error('Produk yang dipilih tidak tersedia di katalog.');
+
         await api.post('/pesanan', {
-            ...form.value,
-            is_maklun: form.value.jenis_layanan === 'maklun',
-            total_qty: form.value.qty,
-            grand_total: grandTotal.value,
-            status_pembayaran: form.value.nominal_dp >= grandTotal.value
-                ? 'lunas'
-                : form.value.nominal_dp > 0
-                    ? 'dp'
-                    : 'belum_lunas',
+            pelanggan_id: pelangganId,
+            tanggal_masuk: hariIni,
+            deadline_selesai: form.value.tanggal_deadline,
+            catatan_order: form.value.catatan || null,
+            nominal_dp: form.value.nominal_dp || 0,
+            metode_bayar: form.value.metode_bayar,
+            items: [
+                {
+                    katalog_id: selectedKatalog.value.id,
+                    qty: form.value.qty,
+                    jumlah_warna: form.value.jumlah_warna,
+                    jumlah_sisi: form.value.jumlah_sisi,
+                    efek_khusus: form.value.efek_khusus,
+                    catatan_sablon: `${form.value.jenis_tinta}. ${form.value.catatan || ''}`.trim(),
+                },
+            ],
         });
+
         router.push('/office/pesanan');
     } catch (err) {
-        alert(err?.response?.data?.message || 'Gagal menyimpan pesanan. Periksa kembali isian form atau validasi backend.');
+        const errors = err?.response?.data?.errors;
+        formError.value = errors
+            ? Object.values(errors).flat().join(' ')
+            : err?.response?.data?.message || err.message || 'Gagal menyimpan pesanan.';
     } finally {
         submitting.value = false;
     }

@@ -7,6 +7,14 @@
             </p>
         </div>
 
+        <div v-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700">
+            {{ errorMsg }}
+        </div>
+
+        <div v-if="loading" class="bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-500">
+            Memuat katalog...
+        </div>
+
         <!-- 1. Katalog Harga Dasar -->
         <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100">
@@ -66,26 +74,49 @@
 </template>
 
 <script setup>
+import { onMounted, ref } from 'vue';
+import api from '../../services/api';
+
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
-const katalog = [
-    { nama: 'Cotton Combed 30s — Lengan Pendek', ukuran: 'S, M, L, XL', harga: 65000, hpp: 32000 },
-    { nama: 'Cotton Combed 30s — Lengan Pendek', ukuran: 'XXL', harga: 70000, hpp: 36000 },
-    { nama: 'Cotton Combed 30s — Lengan Panjang', ukuran: 'S, M, L, XL', harga: 72000, hpp: 36000 },
-    { nama: 'Paket Jasa Sablon Plastisol (Maklun)', ukuran: 'Semua Ukuran', harga: 25000, hpp: 0 },
-];
+const katalog = ref([]);
+const tarifTambahan = ref([]);
+const komponenHpp = ref([]);
+const loading = ref(true);
+const errorMsg = ref('');
 
-const tarifTambahan = [
-    { nama: 'Ekstra Warna Sablon', ket: 'Berlaku untuk warna ke-3 dst.', tarif: '+Rp 3.000/pcs' },
-    { nama: 'Ekstra Sisi Cetak', ket: 'Berlaku untuk sisi cetak ke-2 dst.', tarif: '+Rp 5.000/pcs' },
-    { nama: 'Efek Tinta Khusus (Puff / HD)', ket: 'Pilihan opsional sablon timbul', tarif: '+Rp 5.000/pcs' },
-];
-
-const komponenHpp = [
-    { nama: 'Tinta Sablon & Obat Afdruk', ket: 'per_pcs • Berlaku Maklun', nilai: 'Rp 3.500' },
-    { nama: 'Film Kalkir & Screen', ket: 'per_artikel • Berlaku Maklun', nilai: 'Rp 25.000' },
-    { nama: 'Upah Jahit & Obras', ket: 'per_pcs • Hanya Full Order', nilai: 'Rp 7.500' },
-    { nama: 'Plastik Kemasan & Hangtag', ket: 'per_pcs • Hanya Full Order', nilai: 'Rp 1.000' },
-    { nama: 'Listrik & Operasional Workshop', ket: 'opex • persentase omzet', nilai: '5%' },
-];
+onMounted(async () => {
+    try {
+        const { data } = await api.get('/katalog');
+        const catalogData = data.data;
+        katalog.value = catalogData.harga.map((item) => ({
+            nama: item.nama_paket || [
+                item.kategori?.nama_kategori,
+                item.jenis_kain,
+                item.model_lengan ? `Lengan ${item.model_lengan}` : null,
+            ].filter(Boolean).join(' — '),
+            ukuran: item.ukuran || 'Semua Ukuran',
+            harga: item.harga_jual,
+            hpp: item.hpp_kain,
+        }));
+        tarifTambahan.value = catalogData.tarif_tambahan.map((item) => ({
+            nama: item.nama_aturan,
+            ket: item.tipe_aturan === 'melebihi_batas'
+                ? `Berlaku setelah batas gratis ${item.batas_gratis}.`
+                : 'Pilihan opsional.',
+            tarif: `+${formatRupiah(item.tarif_per_pcs)}/pcs`,
+        }));
+        komponenHpp.value = catalogData.komponen_hpp.map((item) => ({
+            nama: item.nama_komponen,
+            ket: `${item.satuan_hitung} • ${item.berlaku_maklun ? 'Berlaku Maklun' : 'Full Order'}`,
+            nilai: item.satuan_hitung === 'persentase_omzet'
+                ? `${Number(item.nilai_biaya)}%`
+                : formatRupiah(item.nilai_biaya),
+        }));
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Katalog gagal dimuat.';
+    } finally {
+        loading.value = false;
+    }
+});
 </script>

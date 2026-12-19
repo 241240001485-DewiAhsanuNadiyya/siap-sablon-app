@@ -1,9 +1,18 @@
 import { defineStore } from 'pinia';
 import api from '../services/api';
 
+function storedUser() {
+    try {
+        return JSON.parse(localStorage.getItem('dsp_user') || 'null');
+    } catch {
+        localStorage.removeItem('dsp_user');
+        return null;
+    }
+}
+
 export const useAuthStore = defineStore('auth', {
     state: () => ({
-        user: JSON.parse(localStorage.getItem('dsp_user') || 'null'),
+        user: storedUser(),
         token: localStorage.getItem('dsp_token') || null,
     }),
     getters: {
@@ -17,10 +26,9 @@ export const useAuthStore = defineStore('auth', {
             localStorage.setItem('dsp_user', JSON.stringify(user));
             localStorage.setItem('dsp_token', token);
         },
-        async loginOffice(email) {
+        async loginOffice(idToken) {
             const { data } = await api.post('/auth/login-google', {
-                email,
-                google_id: 'dev-' + email,
+                id_token: idToken,
             });
             this.setSession(data.user, data.token);
             return data;

@@ -47,6 +47,10 @@
             Memuat daftar pesanan...
         </div>
 
+        <div v-else-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-5 text-sm text-red-700">
+            {{ errorMsg }}
+        </div>
+
         <div v-else-if="!filteredPesanan.length" class="bg-white border border-slate-200 rounded-2xl p-10 text-center">
             <FileText class="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p class="text-sm font-bold text-[#18202C]">Belum ada pesanan</p>
@@ -84,19 +88,19 @@
                             class="hover:bg-slate-50/70 transition"
                         >
                             <td class="py-3.5 px-5 font-bold text-[#18202C]">
-                                {{ item.nomor_pesanan || `#SB-${item.id}` }}
+                                {{ item.kode_nota || `#SB-${item.id}` }}
                             </td>
                             <td class="py-3.5 px-4">
-                                <div class="font-semibold text-[#18202C]">{{ item.pelanggan?.nama || item.nama_pelanggan || '-' }}</div>
-                                <div class="text-[11px] text-slate-400">{{ item.pelanggan?.no_hp || '' }}</div>
+                                <div class="font-semibold text-[#18202C]">{{ item.pelanggan?.nama_pelanggan || '-' }}</div>
+                                <div class="text-[11px] text-slate-400">{{ item.pelanggan?.no_whatsapp || '' }}</div>
                             </td>
                             <td class="py-3.5 px-4">
                                 <span class="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold uppercase text-slate-600">
-                                    {{ item.is_maklun ? 'Maklun' : 'Full Order' }}
+                                    {{ isMaklun(item) ? 'Maklun' : 'Full Order' }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-4 text-center font-bold">{{ item.total_qty || 0 }} pcs</td>
-                            <td class="py-3.5 px-4 font-bold text-[#18202C]">{{ formatRupiah(item.total_akhir || item.grand_total || 0) }}</td>
+                            <td class="py-3.5 px-4 text-center font-bold">{{ totalQty(item) }} pcs</td>
+                            <td class="py-3.5 px-4 font-bold text-[#18202C]">{{ formatRupiah(item.total_tagihan) }}</td>
                             <td class="py-3.5 px-4">
                                 <span
                                     class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
@@ -105,7 +109,7 @@
                                     {{ item.status_pembayaran || 'belum_lunas' }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-4 text-slate-500">{{ formatDate(item.tanggal_deadline || item.deadline) }}</td>
+                            <td class="py-3.5 px-4 text-slate-500">{{ formatDate(item.deadline_selesai) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -116,8 +120,8 @@
                 <div v-for="item in filteredPesanan" :key="item.id" class="p-4 space-y-2">
                     <div class="flex items-start justify-between gap-2">
                         <div>
-                            <div class="text-xs font-extrabold text-[#18202C]">{{ item.nomor_pesanan || `#SB-${item.id}` }}</div>
-                            <div class="text-sm font-bold text-[#18202C]">{{ item.pelanggan?.nama || item.nama_pelanggan || '-' }}</div>
+                            <div class="text-xs font-extrabold text-[#18202C]">{{ item.kode_nota || `#SB-${item.id}` }}</div>
+                            <div class="text-sm font-bold text-[#18202C]">{{ item.pelanggan?.nama_pelanggan || '-' }}</div>
                         </div>
                         <span
                             class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
@@ -127,8 +131,8 @@
                         </span>
                     </div>
                     <div class="flex items-center justify-between text-xs text-slate-500">
-                        <span>{{ item.is_maklun ? 'Maklun' : 'Full Order' }} • {{ item.total_qty || 0 }} pcs</span>
-                        <span class="font-bold text-[#18202C]">{{ formatRupiah(item.total_akhir || item.grand_total || 0) }}</span>
+                        <span>{{ isMaklun(item) ? 'Maklun' : 'Full Order' }} • {{ totalQty(item) }} pcs</span>
+                        <span class="font-bold text-[#18202C]">{{ formatRupiah(item.total_tagihan) }}</span>
                     </div>
                 </div>
             </div>
@@ -145,6 +149,7 @@ const pesananList = ref([]);
 const loading = ref(false);
 const search = ref('');
 const activeTab = ref('semua');
+const errorMsg = ref('');
 
 const tabs = [
     { value: 'semua', label: 'Semua' },
@@ -171,24 +176,30 @@ const statusBayarClass = (status) => {
     return 'bg-slate-100 text-slate-500';
 };
 
+const totalQty = (item) => (item.detail || []).reduce((total, detail) => total + Number(detail.qty || 0), 0);
+const isMaklun = (item) => item.detail?.length
+    ? item.detail.every((detail) => detail.katalog?.kategori?.butuh_kain_ukuran === false)
+    : false;
+
 const filteredPesanan = computed(() => {
     return pesananList.value.filter((item) => {
         if (activeTab.value !== 'semua' && item.status_pembayaran !== activeTab.value) return false;
         if (!search.value.trim()) return true;
         const q = search.value.toLowerCase();
-        const no = String(item.nomor_pesanan || '').toLowerCase();
-        const nama = String(item.pelanggan?.nama || item.nama_pelanggan || '').toLowerCase();
+        const no = String(item.kode_nota || '').toLowerCase();
+        const nama = String(item.pelanggan?.nama_pelanggan || '').toLowerCase();
         return no.includes(q) || nama.includes(q);
     });
 });
 
 async function fetchPesanan() {
     loading.value = true;
+    errorMsg.value = '';
     try {
         const { data } = await api.get('/pesanan');
-        pesananList.value = data?.data || data || [];
-    } catch (_) {
-        pesananList.value = [];
+        pesananList.value = data?.data || [];
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Daftar pesanan gagal dimuat.';
     } finally {
         loading.value = false;
     }

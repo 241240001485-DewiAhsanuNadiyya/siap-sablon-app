@@ -31,6 +31,10 @@
                 <div class="text-[11px] text-dsp-muted mt-1.5">Pemasukan pesanan aktif</div>
             </div>
 
+            <div v-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700 mb-6">
+                {{ errorMsg }}
+            </div>
+
             <div class="bg-white border border-dsp-border rounded-2xl p-5">
                 <div class="text-xs font-medium text-dsp-muted mb-1.5">Pesanan Aktif</div>
                 <div class="text-2xl font-extrabold text-dsp-ink">{{ summary.spkAktif }}</div>
@@ -105,14 +109,14 @@
                                 </td>
                             </tr>
                             <tr v-for="o in orders" :key="o.id" class="hover:bg-dsp-bg/60">
-                                <td class="py-3 px-4 font-bold text-dsp-ink text-xs">{{ o.nomor_pesanan || `#SB-${o.id}` }}</td>
-                                <td class="py-3 px-4 font-medium text-dsp-ink">{{ o.pelanggan?.nama || o.nama_pelanggan || 'Pelanggan' }}</td>
+                                <td class="py-3 px-4 font-bold text-dsp-ink text-xs">{{ o.kode_nota || `#SB-${o.id}` }}</td>
+                                <td class="py-3 px-4 font-medium text-dsp-ink">{{ o.pelanggan?.nama_pelanggan || 'Pelanggan' }}</td>
                                 <td class="py-3 px-4">
                                     <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-dsp-card text-dsp-ink uppercase">
                                         {{ o.status_pesanan || 'diproses' }}
                                     </span>
                                 </td>
-                                <td class="py-3 px-4 text-right font-bold text-dsp-ink">{{ formatRupiah(o.total_harga) }}</td>
+                                <td class="py-3 px-4 text-right font-bold text-dsp-ink">{{ formatRupiah(o.total_tagihan) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -138,9 +142,9 @@
                         <span class="truncate font-medium text-dsp-ink">{{ c.keterangan }}</span>
                         <span
                             class="px-2 py-0.5 rounded font-bold shrink-0"
-                            :class="c.jenis === 'masuk' ? 'bg-dsp-card text-dsp-ink' : 'bg-dsp-primary text-white'"
+                            :class="c.jenis_kas === 'masuk' ? 'bg-dsp-card text-dsp-ink' : 'bg-dsp-primary text-white'"
                         >
-                            {{ c.jenis === 'masuk' ? '+' : '-' }}{{ formatRupiah(c.nominal) }}
+                            {{ c.jenis_kas === 'masuk' ? '+' : '-' }}{{ formatRupiah(c.nominal) }}
                         </span>
                     </li>
                 </ul>
@@ -159,11 +163,15 @@ const authStore = useAuthStore();
 const summary = ref({ omzet: 0, spkAktif: 0, labaBersih: 0 });
 const orders = ref([]);
 const cashflows = ref([]);
+const errorMsg = ref('');
 
 const formatRupiah = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(n || 0));
 
 onMounted(async () => {
     const [dRes, oRes] = await Promise.allSettled([api.get('/dashboard'), api.get('/pesanan')]);
+    if (dRes.status === 'rejected' || oRes.status === 'rejected') {
+        errorMsg.value = 'Sebagian ringkasan dashboard gagal dimuat. Coba muat ulang halaman.';
+    }
     if (dRes.status === 'fulfilled') {
         const d = dRes.value.data?.data || dRes.value.data || {};
         summary.value = {

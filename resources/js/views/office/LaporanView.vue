@@ -18,6 +18,10 @@
             </button>
         </div>
 
+        <div v-if="errorMsg" class="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700 print:hidden">
+            {{ errorMsg }}
+        </div>
+
         <!-- Kartu Utama Laba Rugi -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white border border-slate-200 rounded-2xl p-5">
@@ -80,6 +84,7 @@ const laporan = ref({
     hpp: 0,
     opex: 0,
 });
+const errorMsg = ref('');
 
 const formatRupiah = (num) => 'Rp ' + Number(num || 0).toLocaleString('id-ID');
 
@@ -91,15 +96,15 @@ const marginPersen = computed(() => {
 
 async function fetchLaporan() {
     try {
-        const { data } = await api.get('/laporan/laba-rugi');
-        const res = data?.data || data || {};
+        const { data } = await api.get('/laporan/keuangan');
+        const res = data.ringkasan || {};
         laporan.value = {
-            omzet: Number(res.total_omzet ?? res.omzet ?? 0),
-            hpp: Number(res.total_hpp ?? res.hpp ?? 0),
-            opex: Number(res.total_opex ?? res.opex ?? 0),
+            omzet: Number(res.total_omzet_pesanan || 0),
+            hpp: Number(res.total_hpp_aktual || 0),
+            opex: Number(res.total_opex_aktual || 0),
         };
-    } catch (_) {
-        // Biarkan bernilai 0 jika belum ada transaksi
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Laporan gagal dimuat.';
     }
 }
 

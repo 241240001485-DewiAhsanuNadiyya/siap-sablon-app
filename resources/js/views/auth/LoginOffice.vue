@@ -15,32 +15,13 @@
                 <p class="text-xs text-slate-500 mt-1">Masuk ke Panel Manajemen Workshop</p>
             </div>
 
-            <form @submit.prevent="handleSubmit" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-[#18202C] mb-1.5">
-                        Email Terdaftar
-                    </label>
-                    <input
-                        v-model="email"
-                        type="email"
-                        required
-                        placeholder="owner@decembersablon.id"
-                        class="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm text-[#18202C] placeholder-slate-400 focus:outline-none focus:border-[#1E293B] transition"
-                    />
-                </div>
-
+            <div class="space-y-4">
+                <div id="google-signin-button" class="flex justify-center min-h-10"></div>
+                <p v-if="loading" class="text-center text-xs text-slate-500">Memverifikasi akun Google...</p>
                 <div v-if="errorMsg" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600">
                     {{ errorMsg }}
                 </div>
-
-                <button
-                    type="submit"
-                    :disabled="loading"
-                    class="w-full py-3.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-sm shadow-sm transition cursor-pointer disabled:opacity-60"
-                >
-                    {{ loading ? 'Memverifikasi...' : 'Masuk ke Dashboard' }}
-                </button>
-            </form>
+            </div>
 
             <div class="mt-6 p-4 rounded-2xl bg-white border border-slate-200">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -66,7 +47,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Shirt, KeyRound } from 'lucide-vue-next';
 import { useAuthStore } from '../../stores/auth';
@@ -74,18 +55,61 @@ import { useAuthStore } from '../../stores/auth';
 const router = useRouter();
 const authStore = useAuthStore();
 
-const email = ref('');
 const loading = ref(false);
 const errorMsg = ref('');
 
-async function handleSubmit() {
+function loadGoogleIdentity() {
+    if (window.google?.accounts?.id) return Promise.resolve();
+
+    return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Google Sign-In gagal dimuat.'));
+        document.head.appendChild(script);
+    });
+}
+
+onMounted(async () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) {
+        errorMsg.value = 'Google Sign-In belum dikonfigurasi. Isi GOOGLE_CLIENT_ID pada file .env.';
+        return;
+    }
+
+    loading.value = true;
+    try {
+        await loadGoogleIdentity();
+        window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredential,
+        });
+        window.google.accounts.id.renderButton(
+            document.getElementById('google-signin-button'),
+            { theme: 'outline', size: 'large', width: 320 }
+        );
+    } catch (error) {
+        errorMsg.value = error.message || 'Google Sign-In tidak dapat dimuat.';
+    } finally {
+        loading.value = false;
+    }
+});
+
+async function handleGoogleCredential(response) {
+    if (!response.credential) {
+        errorMsg.value = 'Google tidak mengembalikan token identitas.';
+        return;
+    }
+
     loading.value = true;
     errorMsg.value = '';
     try {
-        await authStore.loginOffice(email.value);
+        await authStore.loginOffice(response.credential);
         router.push('/office/dashboard');
     } catch (err) {
-        errorMsg.value = err.response?.data?.message || 'Email tidak terdaftar atau akses ditolak.';
+        errorMsg.value = err.response?.data?.message || 'Login Google gagal.';
     } finally {
         loading.value = false;
     }

@@ -34,7 +34,8 @@
                         v-model="pin"
                         type="password"
                         inputmode="numeric"
-                        maxlength="6"
+                        maxlength="4"
+                        pattern="[0-9]{4}"
                         required
                         placeholder="••••"
                         class="w-full px-4 py-3 rounded-xl bg-white border border-dsp-border text-center tracking-[0.5em] text-lg font-bold text-dsp-ink focus:outline-none focus:border-dsp-primary"
@@ -83,8 +84,9 @@ onMounted(async () => {
     try {
         const { data } = await api.get('/auth/staf-produksi');
         staffList.value = data.data || data || [];
-    } catch (_) {
+    } catch (error) {
         staffList.value = [];
+        errorMsg.value = error.response?.data?.message || 'Daftar staf gagal dimuat.';
     }
 });
 
