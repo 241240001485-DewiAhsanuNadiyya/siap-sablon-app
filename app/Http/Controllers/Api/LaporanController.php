@@ -7,29 +7,26 @@ use App\Models\Pesanan;
 use App\Models\PesananHppRealisasi;
 use App\Models\TransaksiKas;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class LaporanController extends Controller
 {
-    // 1. Catat Pengeluaran Operasional Bengkel ke Kas
     public function catatPengeluaran(Request $request)
     {
         $validated = $request->validate([
-            'kategori' => 'required|string|max:100',
+            'kategori' => 'required|string|max:80',
             'nominal' => 'required|numeric|min:100',
-            'metode' => 'required|in:tunai,transfer_bank,qris',
             'tanggal_transaksi' => 'required|date',
-            'keterangan' => 'nullable|string',
+            'keterangan' => 'required|string|max:255',
         ]);
 
         $kas = TransaksiKas::create([
             'user_id' => $request->user()->id,
-            'pembayaran_id' => null,
-            'jenis_transaksi' => 'pengeluaran',
-            'kategori' => $validated['kategori'],
+            'jenis_kas' => 'keluar',
+            'kategori_kas' => $validated['kategori'],
             'nominal' => $validated['nominal'],
-            'metode' => $validated['metode'],
             'tanggal_transaksi' => $validated['tanggal_transaksi'],
-            'keterangan' => $validated['keterangan'] ?? null,
+            'keterangan' => $validated['keterangan'],
         ]);
 
         return response()->json([
@@ -38,34 +35,63 @@ class LaporanController extends Controller
         ], 201);
     }
 
-    // 2. Ringkasan Arus Kas & Laba Rugi (Owner & Admin)
     public function ringkasanKeuangan(Request $request)
     {
-        $bulan = $request->query('bulan', now()->format('Y-m'));
+        $validated = $request->validate([
+            'bulan' => 'nullable|date_format:Y-m',
+        ]);
+        $bulan = $validated['bulan'] ?? now()->format('Y-m');
+        $awalBulan = Carbon::createFromFormat('Y-m', $bulan)->startOfMonth();
+        $akhirBulan = $awalBulan->copy()->endOfMonth();
 
-        $mutasiKas = TransaksiKas::with('user:id,name')
-            ->where('tanggal_transaksi', 'like', $bulan . '%')
+        $mutasiKas = TransaksiKas::with('pencatat:id,name')
+            ->whereBetween('tanggal_transaksi', [$awalBulan->toDateString(), $akhirBulan->toDateString()])
             ->latest('tanggal_transaksi')
             ->get();
 
-        $totalPemasukan = $mutasiKas->where('jenis_transaksi', 'pemasukan')->sum('nominal');
-        $totalPengeluaran = $mutasiKas->where('jenis_transaksi', 'pengeluaran')->sum('nominal');
-        $saldoKasBersih = $totalPemasukan - $totalPengeluaran;
-
-        $totalOmzetTagihan = Pesanan::where('created_at', 'like', $bulan . '%')->sum('total_tagihan');
-        $totalHppAktual = PesananHppRealisasi::where('created_at', 'like', $bulan . '%')->sum('total_biaya_aktual');
+        $totalPemasukan = $mutasiKas->where('jenis_kas', 'masuk')->sum('nominal');
+        $totalPengeluaran = $mutasiKas->where('jenis_kas', 'keluar')->sum('nominal');
+        $totalOmzet = Pesanan::whereBetween('tanggal_masuk', [
+            $awalBulan->toDateString(),
+            $akhirBulan->toDateString(),
+        ])->sum('total_tagihan');
+        $hppPerKelompok = PesananHppRealisasi::whereBetween('created_at', [$awalBulan, $akhirBulan])
+            ->selectRaw('kelompok_biaya, SUM(nominal_aktual) as total')
+            ->groupBy('kelompok_biaya')
+            ->pluck('total', 'kelompok_biaya');
+        $hppProduksi = (float) ($hppPerKelompok['produksi'] ?? 0);
+        $opex = (float) ($hppPerKelompok['opex'] ?? 0);
 
         return response()->json([
             'periode' => $bulan,
             'ringkasan' => [
                 'total_pemasukan_kas' => $totalPemasukan,
                 'total_pengeluaran_kas' => $totalPengeluaran,
-                'saldo_kas_bersih' => $saldoKasBersih,
-                'total_omzet_pesanan' => $totalOmzetTagihan,
-                'total_hpp_aktual' => $totalHppAktual,
-                'estimasi_laba_kotor' => $totalOmzetTagihan - $totalHppAktual,
+                'saldo_kas_bersih' => $totalPemasukan - $totalPengeluaran,
+                'total_omzet_pesanan' => $totalOmzet,
+                'total_hpp_aktual' => $hppProduksi,
+                'total_opex_aktual' => $opex,
+                'estimasi_laba_kotor' => $totalOmzet - $hppProduksi,
+                'estimasi_laba_bersih' => $totalOmzet - $hppProduksi - $opex,
             ],
             'riwayat_kas' => $mutasiKas,
+        ]);
+    }
+
+    public function dashboard(Request $request)
+    {
+        $laporan = $this->ringkasanKeuangan($request)->getData(true);
+        $bulan = $laporan['periode'];
+        $pesananAktif = Pesanan::whereNotIn('status_pesanan', ['selesai', 'dibatalkan'])
+            ->count();
+
+        return response()->json([
+            'omzet_bulan_ini' => $laporan['ringkasan']['total_omzet_pesanan'],
+            'spk_aktif' => $pesananAktif,
+            'laba_bersih' => $laporan['ringkasan']['estimasi_laba_kotor']
+                - $laporan['ringkasan']['total_opex_aktual'],
+            'mutasi_terbaru' => array_slice($laporan['riwayat_kas'], 0, 5),
+            'periode' => $bulan,
         ]);
     }
 }

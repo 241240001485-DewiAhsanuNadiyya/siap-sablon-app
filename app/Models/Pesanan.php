@@ -27,6 +27,26 @@ class Pesanan extends Model
         'sisa_tagihan' => 'decimal:2',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function ($pesanan) {
+            if (empty($pesanan->kode_nota)) {
+                $tanggal = now()->format('Ymd');
+                $prefix = 'NOTA-' . $tanggal . '-';
+
+                $lastPesanan = static::where('kode_nota', 'like', $prefix . '%')
+                    ->orderByDesc('kode_nota')
+                    ->first();
+
+                $urutan = $lastPesanan
+                    ? ((int) substr($lastPesanan->kode_nota, -3)) + 1
+                    : 1;
+
+                $pesanan->kode_nota = $prefix . str_pad($urutan, 3, '0', STR_PAD_LEFT);
+            }
+        });
+    }
+
     public function pelanggan()
     {
         return $this->belongsTo(Pelanggan::class, 'pelanggan_id');

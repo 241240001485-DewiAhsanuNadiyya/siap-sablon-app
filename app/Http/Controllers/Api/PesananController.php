@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AturanTarifTambahan;
 use App\Models\KatalogHarga;
-use App\Models\Pelanggan;
+use App\Models\MasterTahapanProduksi;
 use App\Models\Pesanan;
 use App\Models\PesananDetail;
 use App\Models\PesananDetailTarif;
 use App\Models\SpkProduksi;
+use App\Models\SpkTahapanLog;
+use App\Services\PesananPaymentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,116 +20,177 @@ class PesananController extends Controller
 {
     public function index()
     {
-        $pesanan = Pesanan::with(['pelanggan', 'spkProduksi', 'details'])
-            ->latest()
-            ->get();
-
-        return response()->json(['data' => $pesanan]);
+        return response()->json([
+            'data' => Pesanan::with([
+                'pelanggan',
+                'spk.tahapanLog.tahapan',
+                'detail.katalog.kategori',
+                'pembayaran',
+            ])->latest()->get(),
+        ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, PesananPaymentService $paymentService)
     {
         $validated = $request->validate([
             'pelanggan_id' => 'required|exists:pelanggan,id',
-            'is_maklun' => 'boolean',
-            'diskon_nominal' => 'numeric|min:0',
-            'catatan_pesanan' => 'nullable|string',
-            'jadwal_mulai' => 'required|date',
-            'jadwal_target_selesai' => 'required|date|after_or_equal:jadwal_mulai',
+            'tanggal_masuk' => 'required|date',
+            'deadline_selesai' => 'required|date|after_or_equal:tanggal_masuk',
+            'diskon_manual' => 'nullable|numeric|min:0',
+            'catatan_order' => 'nullable|string',
+            'nominal_dp' => 'nullable|numeric|min:0',
+            'metode_bayar' => 'required_with:nominal_dp|nullable|in:tunai,transfer_bca,transfer_bri,qris',
             'items' => 'required|array|min:1',
-            'items.*.katalog_harga_id' => 'required|exists:katalog_harga,id',
-            'items.*.jumlah_pcs' => 'required|integer|min:1',
-            'items.*.catatan_item' => 'nullable|string',
-            'items.*.tarif_tambahan_ids' => 'nullable|array',
-            'items.*.tarif_tambahan_ids.*' => 'exists:aturan_tarif_tambahan,id',
+            'items.*.katalog_id' => 'required|exists:katalog_harga,id',
+            'items.*.qty' => 'required|integer|min:1',
+            'items.*.jumlah_warna' => 'nullable|integer|min:1',
+            'items.*.jumlah_sisi' => 'nullable|integer|min:1',
+            'items.*.catatan_sablon' => 'nullable|string',
+            'items.*.efek_khusus' => 'nullable|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated, $request) {
-            $pelanggan = Pelanggan::findOrFail($validated['pelanggan_id']);
-            $isMaklun = $validated['is_maklun'] ?? false;
-            $diskon = $validated['diskon_nominal'] ?? 0;
-
-            $nomorInvoice = 'INV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-            $tokenLacak = Str::random(32);
-
-            $pesanan = Pesanan::create([
-                'nomor_invoice' => $nomorInvoice,
-                'token_lacak' => $tokenLacak,
-                'pelanggan_id' => $pelanggan->id,
-                'user_id' => $request->user()->id,
-                'is_maklun' => $isMaklun,
-                'subtotal_harga' => 0,
-                'diskon_nominal' => $diskon,
-                'total_tagihan' => 0,
-                'total_terbayar' => 0,
-                'status_pembayaran' => $pelanggan->bebas_dp ? 'bebas_dp' : 'belum_bayar',
-                'status_pesanan' => 'antrean',
-                'catatan_pesanan' => $validated['catatan_pesanan'] ?? null,
-            ]);
-
-            $subtotalKeseluruhan = 0;
+        return DB::transaction(function () use ($validated, $request, $paymentService) {
+            $items = [];
+            $subtotal = 0;
+            $isMaklun = true;
 
             foreach ($validated['items'] as $item) {
-                $katalog = KatalogHarga::with('kategoriProduk')->findOrFail($item['katalog_harga_id']);
-                $qty = $item['jumlah_pcs'];
+                $katalog = KatalogHarga::with('kategori')
+                    ->where('is_active', true)
+                    ->findOrFail($item['katalog_id']);
+                $qty = (int) $item['qty'];
+                $warna = (int) ($item['jumlah_warna'] ?? 1);
+                $sisi = (int) ($item['jumlah_sisi'] ?? 1);
+                $biayaTambahan = 0;
+                $tarifSnapshots = [];
 
-                // Snapshot harga katalog saat transaksi
-                $hargaDasar = $katalog->harga_jual_satuan;
-                $subtotalItem = $hargaDasar * $qty;
+                foreach (AturanTarifTambahan::where('is_active', true)->get() as $aturan) {
+                    $jumlahKenaTarif = 0;
 
-                $detail = PesananDetail::create([
-                    'pesanan_id' => $pesanan->id,
-                    'katalog_harga_id' => $katalog->id,
-                    'nama_item_snapshot' => $katalog->kategoriProduk->nama_kategori . ' - ' . $katalog->nama_varian,
-                    'jumlah_pcs' => $qty,
-                    'harga_satuan_snapshot' => $hargaDasar,
-                    'subtotal_item' => $subtotalItem,
-                    'catatan_item' => $item['catatan_item'] ?? null,
-                ]);
+                    if ($aturan->tipe_aturan === 'melebihi_batas'
+                        && str_contains(mb_strtolower($aturan->nama_aturan), 'warna')) {
+                        $jumlahKenaTarif = max(0, $warna - $aturan->batas_gratis) * $qty;
+                    } elseif ($aturan->tipe_aturan === 'melebihi_batas'
+                        && str_contains(mb_strtolower($aturan->nama_aturan), 'sisi')) {
+                        $jumlahKenaTarif = max(0, $sisi - $aturan->batas_gratis) * $qty;
+                    } elseif ($aturan->tipe_aturan === 'pilihan_opsional'
+                        && !empty($item['efek_khusus'])) {
+                        $jumlahKenaTarif = $qty;
+                    }
 
-                // Hitung aturan tarif tambahan (XL/XXL, lengan panjang, warna tambahan, dll.)
-                $totalTarifTambahan = 0;
-                if (!empty($item['tarif_tambahan_ids'])) {
-                    $aturanList = AturanTarifTambahan::whereIn('id', $item['tarif_tambahan_ids'])->get();
-                    foreach ($aturanList as $aturan) {
-                        $nominalTambahan = $aturan->tipe_hitungan === 'per_pcs'
-                            ? $aturan->nominal * $qty
-                            : $aturan->nominal;
-
-                        PesananDetailTarif::create([
-                            'pesanan_detail_id' => $detail->id,
-                            'aturan_tarif_id' => $aturan->id,
-                            'nama_tarif_snapshot' => $aturan->nama_aturan,
-                            'nominal_snapshot' => $nominalTambahan,
-                        ]);
-
-                        $totalTarifTambahan += $nominalTambahan;
+                    if ($jumlahKenaTarif > 0) {
+                        $totalTarif = $jumlahKenaTarif * (float) $aturan->tarif_per_pcs;
+                        $biayaTambahan += $totalTarif;
+                        $tarifSnapshots[] = [
+                            'aturan' => $aturan,
+                            'jumlah' => $jumlahKenaTarif,
+                            'total' => $totalTarif,
+                        ];
                     }
                 }
 
-                $detail->update(['subtotal_item' => $subtotalItem + $totalTarifTambahan]);
-                $subtotalKeseluruhan += ($subtotalItem + $totalTarifTambahan);
+                $hargaDasar = (float) $katalog->harga_jual;
+                $hargaAkhir = $hargaDasar + ($biayaTambahan / $qty);
+                $subtotalItem = $hargaAkhir * $qty;
+                $namaArtikel = $katalog->nama_paket
+                    ?: trim(implode(' ', array_filter([
+                        $katalog->kategori?->nama_kategori,
+                        $katalog->jenis_kain,
+                        $katalog->model_lengan ? 'lengan ' . $katalog->model_lengan : null,
+                        $katalog->ukuran,
+                    ])));
+
+                $detail = new PesananDetail([
+                    'katalog_id' => $katalog->id,
+                    'nama_artikel' => $namaArtikel,
+                    'qty' => $qty,
+                    'jumlah_warna' => $warna,
+                    'jumlah_sisi' => $sisi,
+                    'harga_dasar_satuan' => $hargaDasar,
+                    'biaya_tambahan_satuan' => $biayaTambahan / $qty,
+                    'harga_akhir_satuan' => $hargaAkhir,
+                    'subtotal_item' => $subtotalItem,
+                    'hpp_kain_snapshot' => $katalog->hpp_kain,
+                    'catatan_sablon' => $item['catatan_sablon'] ?? null,
+                ]);
+                $items[] = [$detail, $tarifSnapshots];
+                $subtotal += $subtotalItem;
+                $isMaklun = $isMaklun && !($katalog->kategori?->butuh_kain_ukuran ?? true);
             }
 
-            $totalTagihan = max(0, $subtotalKeseluruhan - $diskon);
-            $pesanan->update([
-                'subtotal_harga' => $subtotalKeseluruhan,
+            $diskon = (float) ($validated['diskon_manual'] ?? 0);
+            if ($diskon > $subtotal) {
+                abort(422, 'Diskon tidak boleh melebihi subtotal pesanan.');
+            }
+
+            $totalTagihan = max(0, $subtotal - $diskon);
+            $nominalDp = (float) ($validated['nominal_dp'] ?? 0);
+            if ($nominalDp > $totalTagihan) {
+                abort(422, 'Nominal pembayaran awal tidak boleh melebihi total tagihan.');
+            }
+
+            $pesanan = Pesanan::create([
+                'token_lacak' => Str::random(48),
+                'pelanggan_id' => $validated['pelanggan_id'],
+                'user_id' => $request->user()->id,
+                'tanggal_masuk' => $validated['tanggal_masuk'],
+                'deadline_selesai' => $validated['deadline_selesai'],
+                'subtotal_harga' => $subtotal,
+                'diskon_manual' => $diskon,
                 'total_tagihan' => $totalTagihan,
+                'total_terbayar' => 0,
+                'sisa_tagihan' => $totalTagihan,
+                'status_pembayaran' => 'belum_bayar',
+                'status_pesanan' => 'menunggu_dp',
+                'catatan_order' => $validated['catatan_order'] ?? null,
             ]);
 
-            // Terbitkan SPK Produksi otomatis
+            foreach ($items as [$detail, $tarifSnapshots]) {
+                $detail->pesanan_id = $pesanan->id;
+                $detail->save();
+
+                foreach ($tarifSnapshots as $snapshot) {
+                    PesananDetailTarif::create([
+                        'pesanan_detail_id' => $detail->id,
+                        'aturan_tarif_id' => $snapshot['aturan']->id,
+                        'jumlah_kena_tarif' => $snapshot['jumlah'],
+                        'tarif_satuan_snapshot' => $snapshot['aturan']->tarif_per_pcs,
+                        'total_biaya_tambahan' => $snapshot['total'],
+                    ]);
+                }
+            }
+
             $spk = SpkProduksi::create([
-                'pesanan_id' => $pesanan->id,
                 'nomor_spk' => 'SPK-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
-                'jadwal_mulai' => $validated['jadwal_mulai'],
-                'jadwal_target_selesai' => $validated['jadwal_target_selesai'],
-                'tahap_produksi' => 'persiapan_desain',
-                'status_spk' => 'menunggu',
+                'pesanan_id' => $pesanan->id,
+                'status_spk' => 'antrean',
             ]);
+
+            MasterTahapanProduksi::where('is_active', true)
+                ->when($isMaklun, fn ($query) => $query->where('berlaku_maklun', true))
+                ->orderBy('urutan')
+                ->get()
+                ->each(fn ($tahapan) => SpkTahapanLog::create([
+                    'spk_id' => $spk->id,
+                    'tahapan_id' => $tahapan->id,
+                ]));
+
+            if ($nominalDp > 0) {
+                $paymentService->catat($pesanan, $request->user(), [
+                    'jenis_bayar' => $nominalDp >= $totalTagihan ? 'pelunasan' : 'dp',
+                    'metode_bayar' => $validated['metode_bayar'] ?? 'tunai',
+                    'nominal' => $nominalDp,
+                ]);
+            }
 
             return response()->json([
-                'message' => 'Pesanan dan SPK Produksi berhasil dibuat.',
-                'data' => $pesanan->load(['pelanggan', 'details.tarifTambahan', 'spkProduksi']),
+                'message' => 'Pesanan dan SPK berhasil dibuat.',
+                'data' => $pesanan->load([
+                    'pelanggan',
+                    'detail.katalog.kategori',
+                    'spk.tahapanLog.tahapan',
+                    'pembayaran',
+                ]),
             ], 201);
         });
     }

@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\PembayaranController;
 use App\Http\Controllers\Api\PublikController;
 use App\Http\Controllers\Api\SpkController;
 use App\Http\Controllers\Api\LaporanController;
+use App\Http\Controllers\Api\KatalogController;
+use App\Http\Controllers\Api\PelangganController;
 
 // Endpoint Publik
 Route::prefix('auth')->group(function () {
@@ -21,18 +23,22 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
-    // Modul Admin & Owner (Pesanan, Pembayaran, Prioritas SPK & Laporan Keuangan)
+    // Modul Admin & Owner (Pesanan, Pelanggan, Pembayaran, Prioritas SPK & Laporan Keuangan)
     Route::middleware('role:owner,admin')->group(function () {
+        Route::get('/katalog', [KatalogController::class, 'index']);
+        Route::get('/pelanggan', [PelangganController::class, 'index']);
+        Route::post('/pelanggan', [PelangganController::class, 'store']);
         Route::get('/pesanan', [PesananController::class, 'index']);
         Route::post('/pesanan', [PesananController::class, 'store']);
         Route::post('/pesanan/{id}/pembayaran', [PembayaranController::class, 'store']);
-        Route::patch('/spk/{id}/prioritas', [SpkController::class, 'aturPrioritas']);
         Route::post('/pesanan/{id}/hpp-realisasi', [SpkController::class, 'catatHppRealisasi']);
+        Route::get('/dashboard', [LaporanController::class, 'dashboard']);
         Route::get('/laporan/keuangan', [LaporanController::class, 'ringkasanKeuangan']);
         Route::post('/laporan/pengeluaran', [LaporanController::class, 'catatPengeluaran']);
     });
 
     // Modul Workshop Produksi (Semua Staf Terautentikasi)
     Route::get('/spk', [SpkController::class, 'index']);
-    Route::post('/spk/{id}/tahapan', [SpkController::class, 'updateTahapan']);
+    Route::post('/spk/{id}/tahapan', [SpkController::class, 'updateTahapan'])
+        ->middleware('role:kepala_produksi,operator');
 });

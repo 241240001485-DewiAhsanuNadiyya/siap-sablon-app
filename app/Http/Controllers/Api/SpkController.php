@@ -3,106 +3,111 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\KomponenHpp;
+use App\Models\Pesanan;
 use App\Models\PesananHppRealisasi;
 use App\Models\SpkProduksi;
-use App\Models\SpkTahapanLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SpkController extends Controller
 {
-    // 1. Papan Antrean SPK Workshop
     public function index()
     {
-        $antreanSpk = SpkProduksi::with(['pesanan.pelanggan', 'pesanan.details', 'logs.user'])
-            ->orderByRaw('urutan_manual IS NULL, urutan_manual ASC')
-            ->orderBy('jadwal_target_selesai', 'asc')
-            ->get();
-
-        return response()->json(['data' => $antreanSpk]);
-    }
-
-    // 2. Override Urutan Prioritas Antrean (Khusus Owner & Admin)
-    public function aturPrioritas(Request $request, int $spkId)
-    {
-        $validated = $request->validate([
-            'urutan_manual' => 'nullable|integer|min:1',
-        ]);
-
-        $spk = SpkProduksi::findOrFail($spkId);
-        $spk->update(['urutan_manual' => $validated['urutan_manual']]);
-
         return response()->json([
-            'message' => 'Prioritas antrean SPK berhasil diperbarui.',
-            'data' => $spk,
+            'data' => SpkProduksi::with([
+                'pesanan.pelanggan',
+                'pesanan.detail.katalog.kategori',
+                'tahapanLog.tahapan',
+                'tahapanLog.operator',
+            ])->latest()->get(),
         ]);
     }
 
-    // 3. Update Tahapan Produksi & Catat Log (Kepala Produksi & Operator)
-    public function updateTahapan(Request $request, int $spkId)
+    public function updateTahapan(Request $request, int $id)
     {
         $validated = $request->validate([
-            'tahap_produksi' => 'required|in:persiapan_desain,afdruk_screen,proses_sablon,curing_press,quality_control,packing_selesai',
-            'status_spk' => 'required|in:menunggu,dikerjakan,terkendala,selesai',
-            'catatan_log' => 'nullable|string',
+            'tahapan_id' => 'required|exists:master_tahapan_produksi,id',
+            'status' => 'required|in:belum,proses,selesai,kendala',
+            'catatan_operator' => 'nullable|string',
         ]);
 
-        return DB::transaction(function () use ($validated, $spkId, $request) {
-            $spk = SpkProduksi::with('pesanan')->findOrFail($spkId);
+        return DB::transaction(function () use ($validated, $id, $request) {
+            $spk = SpkProduksi::with('pesanan')->lockForUpdate()->findOrFail($id);
+            $log = $spk->tahapanLog()
+                ->where('tahapan_id', $validated['tahapan_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            $spk->update([
-                'tahap_produksi' => $validated['tahap_produksi'],
-                'status_spk' => $validated['status_spk'],
-            ]);
+            $log->status = $validated['status'];
+            $log->operator_id = $request->user()->id;
+            $log->catatan_operator = $validated['catatan_operator'] ?? null;
 
-            // Catat jejak pengerjaan staf produksi
-            SpkTahapanLog::create([
-                'spk_produksi_id' => $spk->id,
-                'user_id' => $request->user()->id,
-                'tahap' => $validated['tahap_produksi'],
-                'status' => $validated['status_spk'],
-                'waktu_mulai' => now(),
-                'waktu_selesai' => $validated['status_spk'] === 'selesai' ? now() : null,
-                'catatan' => $validated['catatan_log'] ?? null,
-            ]);
+            if ($validated['status'] === 'proses' && !$log->waktu_mulai) {
+                $log->waktu_mulai = now();
+            }
+            $log->waktu_selesai = $validated['status'] === 'selesai' ? now() : null;
+            $log->save();
 
-            // Sinkronkan status pesanan utama secara otomatis
-            if ($validated['status_spk'] === 'selesai' && $validated['tahap_produksi'] === 'packing_selesai') {
+            $jumlahTahapan = $spk->tahapanLog()->count();
+            $seluruhTahapanSelesai = $jumlahTahapan > 0
+                && !$spk->tahapanLog()->where('status', '!=', 'selesai')->exists();
+
+            if ($seluruhTahapanSelesai) {
+                $spk->update([
+                    'status_spk' => 'selesai',
+                    'progres_persen' => 100,
+                    'selesai_pada' => now(),
+                ]);
                 $spk->pesanan->update(['status_pesanan' => 'siap_diambil']);
-            } elseif ($validated['status_spk'] === 'dikerjakan') {
-                $spk->pesanan->update(['status_pesanan' => 'diproses']);
+            } else {
+                $selesai = $spk->tahapanLog()->where('status', 'selesai')->count();
+                $progres = (int) round(($selesai / $jumlahTahapan) * 100);
+                $spk->update([
+                    'status_spk' => $validated['status'] === 'belum' ? 'antrean' : 'berjalan',
+                    'progres_persen' => $progres,
+                    'mulai_pada' => $spk->mulai_pada ?? now(),
+                    'selesai_pada' => null,
+                ]);
+
+                if ($validated['status'] !== 'belum') {
+                    $spk->pesanan->update(['status_pesanan' => 'diproses']);
+                }
             }
 
             return response()->json([
-                'message' => 'Progres produksi SPK berhasil diperbarui.',
-                'data' => $spk->load('logs.user'),
+                'message' => 'Tahapan produksi berhasil diperbarui.',
+                'data' => $spk->fresh()->load([
+                    'tahapanLog.tahapan',
+                    'tahapanLog.operator',
+                ]),
             ]);
         });
     }
 
-    // 4. Catat Realisasi Biaya HPP Aktual per Pesanan
-    public function catatHppRealisasi(Request $request, int $pesananId)
+    public function catatHppRealisasi(Request $request, int $id)
     {
         $validated = $request->validate([
             'komponen_hpp_id' => 'required|exists:komponen_hpp,id',
-            'jumlah_terpakai' => 'required|numeric|min:0.01',
-            'harga_satuan_aktual' => 'required|numeric|min:0',
-            'catatan' => 'nullable|string',
+            'nominal_aktual' => 'required|numeric|min:0',
+            'nominal_estimasi' => 'nullable|numeric|min:0',
+            'keterangan' => 'nullable|string',
         ]);
 
-        $totalBiaya = $validated['jumlah_terpakai'] * $validated['harga_satuan_aktual'];
-
+        $pesanan = Pesanan::findOrFail($id);
+        $komponen = KomponenHpp::findOrFail($validated['komponen_hpp_id']);
         $hpp = PesananHppRealisasi::create([
-            'pesanan_id' => $pesananId,
-            'komponen_hpp_id' => $validated['komponen_hpp_id'],
-            'jumlah_terpakai' => $validated['jumlah_terpakai'],
-            'harga_satuan_aktual' => $validated['harga_satuan_aktual'],
-            'total_biaya_aktual' => $totalBiaya,
-            'catatan' => $validated['catatan'] ?? null,
+            'pesanan_id' => $pesanan->id,
+            'komponen_hpp_id' => $komponen->id,
+            'nama_komponen_snapshot' => $komponen->nama_komponen,
+            'kelompok_biaya' => $komponen->kelompok_biaya,
+            'nominal_estimasi' => $validated['nominal_estimasi'] ?? $komponen->nilai_biaya,
+            'nominal_aktual' => $validated['nominal_aktual'],
+            'keterangan' => $validated['keterangan'] ?? null,
         ]);
 
         return response()->json([
-            'message' => 'Realisasi biaya HPP berhasil dicatat.',
+            'message' => 'Realisasi HPP berhasil dicatat.',
             'data' => $hpp,
         ], 201);
     }
