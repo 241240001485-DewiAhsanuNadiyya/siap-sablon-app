@@ -6,12 +6,12 @@ import OfficeLayout from '../layouts/OfficeLayout.vue';
 import DashboardView from '../views/office/DashboardView.vue';
 import PesananListView from '../views/office/PesananListView.vue';
 import PesananCreateView from '../views/office/PesananCreateView.vue';
+import PelangganView from '../views/office/PelangganView.vue';
+import KatalogView from '../views/office/KatalogView.vue';
+import KeuanganView from '../views/office/KeuanganView.vue';
+import LaporanView from '../views/office/LaporanView.vue';
 import WorkshopLayout from '../layouts/WorkshopLayout.vue';
 import SpkQueueView from '../views/workshop/SpkQueueView.vue';
-
-const ComingSoon = (title) => ({
-    template: `<div class="bg-white dark:bg-dsp-surface border border-slate-200 dark:border-dsp-border rounded-2xl p-6"><h1 class="text-lg font-bold">${title}</h1><p class="text-xs text-slate-400 mt-1">Siap dibangun di tahap berikutnya.</p></div>`,
-});
 
 const router = createRouter({
     history: createWebHistory(),
@@ -27,10 +27,10 @@ const router = createRouter({
                 { path: 'dashboard', component: DashboardView },
                 { path: 'pesanan', component: PesananListView },
                 { path: 'pesanan/buat', component: PesananCreateView },
-                { path: 'pelanggan', component: ComingSoon('Pelanggan & Poin Loyalitas') },
-                { path: 'katalog', component: ComingSoon('Katalog Layanan & Bahan Baku') },
-                { path: 'keuangan', component: ComingSoon('Buku Kas & Realisasi HPP') },
-                { path: 'laporan', component: ComingSoon('Laporan Laba Rugi') },
+                { path: 'pelanggan', component: PelangganView },
+                { path: 'katalog', component: KatalogView },
+                { path: 'keuangan', component: KeuanganView },
+                { path: 'laporan', component: LaporanView },
             ],
         },
         {
