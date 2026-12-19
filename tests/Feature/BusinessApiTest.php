@@ -9,7 +9,7 @@ use App\Models\Pesanan;
 use App\Models\SpkProduksi;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -163,27 +163,22 @@ class BusinessApiTest extends TestCase
             ->assertJsonPath('data.no_whatsapp', null);
     }
 
-    public function test_office_login_verifies_google_identity_before_issuing_a_token(): void
+    public function test_office_login_requires_password_and_issues_a_token_for_office_accounts(): void
     {
-        config(['services.google.client_id' => 'test-google-client']);
-        Http::fake([
-            'oauth2.googleapis.com/tokeninfo*' => Http::response([
-                'aud' => 'test-google-client',
-                'email' => $this->owner->email,
-                'email_verified' => 'true',
-                'sub' => 'google-subject-123',
-            ]),
-        ]);
+        $this->owner->forceFill(['password' => Hash::make('correct-horse-battery-staple')])->save();
 
-        $this->postJson('/api/auth/login-google', ['id_token' => 'verified-token'])
+        $this->postJson('/api/auth/login', [
+            'email' => $this->owner->email,
+            'password' => 'wrong-password',
+        ])->assertUnauthorized();
+
+        $this->postJson('/api/auth/login', [
+            'email' => $this->owner->email,
+            'password' => 'correct-horse-battery-staple',
+        ])
             ->assertOk()
             ->assertJsonPath('user.email', $this->owner->email)
             ->assertJsonStructure(['token']);
-
-        $this->assertDatabaseHas('users', [
-            'id' => $this->owner->id,
-            'google_id' => 'google-subject-123',
-        ]);
     }
 
     private function buatPesanan(Pelanggan $pelanggan)

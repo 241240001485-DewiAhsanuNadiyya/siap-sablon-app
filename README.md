@@ -44,9 +44,16 @@ Persyaratan: PHP 8.2+, Composer, Node.js, dan npm.
 
 ## Login pengembangan
 
+- Login kantor memakai email dan password. Akun owner/admin contoh belum memiliki password; atur masing-masing secara interaktif setelah migrasi:
+
+  ```powershell
+  php artisan user:set-password owner@decembersablon.id
+  php artisan user:set-password admin@decembersablon.id
+  ```
+
+  Password diminta secara tersembunyi di terminal dan harus memiliki minimal 12 karakter.
 - Login workshop memakai PIN contoh `1234` (Kepala Produksi) atau `1111` (Operator).
-- Login kantor memerlukan Google OAuth. Isi `GOOGLE_CLIENT_ID` di `.env` dengan OAuth 2.0 Client ID untuk aplikasi web, dan izinkan origin lokal aplikasi pada konfigurasi Google. Vite membaca `VITE_GOOGLE_CLIENT_ID`; mulai ulang `npm run dev` setelah mengubah `.env`.
-- Email Google harus cocok dengan akun owner/admin yang terdaftar. PIN contoh hanya untuk pengembangan; ganti sebelum penggunaan nyata.
+- PIN contoh hanya untuk pengembangan; ganti sebelum penggunaan nyata.
 
 ## Pengujian dan build
 

@@ -11,17 +11,18 @@ class User extends Authenticatable
     use HasApiTokens, Notifiable;
 
     protected $fillable = [
-        'name', 'email', 'google_id', 'pin', 'role', 'is_active',
+        'name', 'email', 'password', 'pin', 'role', 'is_active',
     ];
 
     protected $hidden = [
-        'pin', 'remember_token',
+        'password', 'pin', 'remember_token',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'password' => 'hashed',
         ];
     }
 

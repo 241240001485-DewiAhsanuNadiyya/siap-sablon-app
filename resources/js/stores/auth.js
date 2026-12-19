@@ -26,9 +26,10 @@ export const useAuthStore = defineStore('auth', {
             localStorage.setItem('dsp_user', JSON.stringify(user));
             localStorage.setItem('dsp_token', token);
         },
-        async loginOffice(idToken) {
-            const { data } = await api.post('/auth/login-google', {
-                id_token: idToken,
+        async loginOffice(email, password) {
+            const { data } = await api.post('/auth/login', {
+                email,
+                password,
             });
             this.setSession(data.user, data.token);
             return data;

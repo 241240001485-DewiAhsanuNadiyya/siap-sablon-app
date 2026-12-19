@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -52,61 +52,37 @@ class AuthController extends Controller
         return response()->json(['data' => $staf]);
     }
 
-    // 3. Login Google OAuth (Owner & Admin)
-    public function loginGoogle(Request $request)
+    // 3. Login email dan password (Owner & Admin)
+    public function loginOffice(Request $request)
     {
-        $request->validate([
-            'id_token' => 'required|string',
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
         ]);
+        $email = strtolower($validated['email']);
+        $key = Str::transliterate($email . '|' . $request->ip());
 
-        $clientId = config('services.google.client_id');
-        if (!$clientId) {
-            return response()->json(['message' => 'Google Sign-In belum dikonfigurasi.'], 503);
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return response()->json([
+                'message' => 'Terlalu banyak percobaan login. Coba lagi dalam satu menit.',
+            ], 429);
         }
 
-        try {
-            $googleResponse = Http::acceptJson()
-                ->timeout(5)
-                ->get('https://oauth2.googleapis.com/tokeninfo', [
-                    'id_token' => $request->string('id_token')->toString(),
-                ]);
-        } catch (ConnectionException) {
-            return response()->json(['message' => 'Layanan verifikasi Google sedang tidak tersedia.'], 503);
-        }
-
-        $identity = $googleResponse->successful() ? $googleResponse->json() : [];
-        if (
-            ($identity['aud'] ?? null) !== $clientId
-            || !in_array($identity['email_verified'] ?? null, [true, 'true', '1'], true)
-            || empty($identity['email'])
-            || empty($identity['sub'])
-        ) {
-            return response()->json(['message' => 'Token Google tidak valid atau tidak terverifikasi.'], 401);
-        }
-
-        $user = User::where('email', strtolower($identity['email']))
+        $user = User::where('email', $email)
             ->whereIn('role', ['owner', 'admin'])
             ->where('is_active', true)
             ->first();
 
-        if (!$user) {
-            return response()->json([
-                'message' => 'Akun Google tidak terdaftar sebagai Owner atau Admin SIAP-SABLON.',
-            ], 403);
+        if (!$user || !$user->password || !Hash::check($validated['password'], $user->password)) {
+            RateLimiter::hit($key, 60);
+            return response()->json(['message' => 'Email atau password salah.'], 401);
         }
 
-        if ($user->google_id && !hash_equals($user->google_id, $identity['sub'])) {
-            return response()->json(['message' => 'Akun Google tidak cocok dengan akun yang terdaftar.'], 403);
-        }
-
-        if (!$user->google_id) {
-            $user->update(['google_id' => $identity['sub']]);
-        }
-
-        $token = $user->createToken('office-google-token')->plainTextToken;
+        RateLimiter::clear($key);
+        $token = $user->createToken('office-password-token')->plainTextToken;
 
         return response()->json([
-            'message' => 'Login Google berhasil.',
+            'message' => 'Login berhasil.',
             'token' => $token,
             'user' => [
                 'id' => $user->id,

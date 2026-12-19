@@ -14,7 +14,7 @@ use App\Http\Controllers\Api\PelangganController;
 Route::prefix('auth')->group(function () {
     Route::get('/staf-produksi', [AuthController::class, 'daftarStafProduksi']);
     Route::post('/login-pin', [AuthController::class, 'loginPin']);
-    Route::post('/login-google', [AuthController::class, 'loginGoogle']);
+    Route::post('/login', [AuthController::class, 'loginOffice']);
 });
 Route::get('/lacak/{token}', [PublikController::class, 'lacakPesanan']);
 

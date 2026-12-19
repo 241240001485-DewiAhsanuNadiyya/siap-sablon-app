@@ -21,7 +21,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Owner December Screen Printing',
                 'email' => 'owner@decembersablon.id',
-                'google_id' => null,
                 'pin' => null,
                 'role' => 'owner',
                 'is_active' => true,
@@ -31,7 +30,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Dewi Ahsanu Nadiyya (Admin)',
                 'email' => 'admin@decembersablon.id',
-                'google_id' => null,
                 'pin' => null,
                 'role' => 'admin',
                 'is_active' => true,
@@ -41,7 +39,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Kepala Produksi',
                 'email' => null,
-                'google_id' => null,
                 'pin' => Hash::make('1234'),
                 'role' => 'kepala_produksi',
                 'is_active' => true,
@@ -51,7 +48,6 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Operator Sablon 1',
                 'email' => null,
-                'google_id' => null,
                 'pin' => Hash::make('1111'),
                 'role' => 'operator',
                 'is_active' => true,
