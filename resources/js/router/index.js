@@ -4,6 +4,8 @@ import LoginOffice from '../views/auth/LoginOffice.vue';
 import LoginWorkshop from '../views/auth/LoginWorkshop.vue';
 import OfficeLayout from '../layouts/OfficeLayout.vue';
 import DashboardView from '../views/office/DashboardView.vue';
+import PesananListView from '../views/office/PesananListView.vue';
+import PesananCreateView from '../views/office/PesananCreateView.vue';
 import WorkshopLayout from '../layouts/WorkshopLayout.vue';
 import SpkQueueView from '../views/workshop/SpkQueueView.vue';
 
@@ -23,8 +25,8 @@ const router = createRouter({
             meta: { requiresAuth: true },
             children: [
                 { path: 'dashboard', component: DashboardView },
-                { path: 'pesanan', component: ComingSoon('Daftar Pesanan & SPK') },
-                { path: 'pesanan/buat', component: ComingSoon('Form Input Pesanan Baru') },
+                { path: 'pesanan', component: PesananListView },
+                { path: 'pesanan/buat', component: PesananCreateView },
                 { path: 'pelanggan', component: ComingSoon('Pelanggan & Poin Loyalitas') },
                 { path: 'katalog', component: ComingSoon('Katalog Layanan & Bahan Baku') },
                 { path: 'keuangan', component: ComingSoon('Buku Kas & Realisasi HPP') },
