@@ -4,6 +4,8 @@ import LoginOffice from '../views/auth/LoginOffice.vue';
 import LoginWorkshop from '../views/auth/LoginWorkshop.vue';
 import OfficeLayout from '../layouts/OfficeLayout.vue';
 import DashboardView from '../views/office/DashboardView.vue';
+import WorkshopLayout from '../layouts/WorkshopLayout.vue';
+import SpkQueueView from '../views/workshop/SpkQueueView.vue';
 
 const ComingSoon = (title) => ({
     template: `<div class="bg-white dark:bg-dsp-surface border border-slate-200 dark:border-dsp-border rounded-2xl p-6"><h1 class="text-lg font-bold">${title}</h1><p class="text-xs text-slate-400 mt-1">Siap dibangun di tahap berikutnya.</p></div>`,
@@ -30,9 +32,13 @@ const router = createRouter({
             ],
         },
         {
-            path: '/workshop/spk',
+            path: '/workshop',
+            component: WorkshopLayout,
             meta: { requiresAuth: true },
-            component: ComingSoon('Antrean SPK Workshop (Tahap 3)'),
+            children: [
+                { path: '', redirect: '/workshop/spk' },
+                { path: 'spk', name: 'workshop.spk', component: SpkQueueView },
+            ],
         },
     ],
 });
