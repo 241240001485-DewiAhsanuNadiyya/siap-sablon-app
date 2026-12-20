@@ -16,11 +16,17 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $localAdminPassword = app()->environment('local')
+            ? env('LOCAL_ADMIN_PASSWORD')
+            : null;
+
         // 1. Akun Pengguna Awal (Owner, Admin, Kepala Produksi, Operator)
         User::insert([
             [
                 'name' => 'Owner December Screen Printing',
+                'username' => 'owner',
                 'email' => 'owner@decembersablon.id',
+                'password' => null,
                 'pin' => null,
                 'role' => 'owner',
                 'is_active' => true,
@@ -29,7 +35,9 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'name' => 'Dewi Ahsanu Nadiyya (Admin)',
+                'username' => 'admin',
                 'email' => 'admin@decembersablon.id',
+                'password' => $localAdminPassword ? Hash::make($localAdminPassword) : null,
                 'pin' => null,
                 'role' => 'admin',
                 'is_active' => true,
@@ -38,7 +46,9 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'name' => 'Kepala Produksi',
+                'username' => 'kepala_produksi',
                 'email' => null,
+                'password' => null,
                 'pin' => Hash::make('1234'),
                 'role' => 'kepala_produksi',
                 'is_active' => true,
@@ -47,7 +57,9 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'name' => 'Operator Sablon 1',
+                'username' => 'operator',
                 'email' => null,
+                'password' => null,
                 'pin' => Hash::make('1111'),
                 'role' => 'operator',
                 'is_active' => true,

@@ -52,15 +52,15 @@ class AuthController extends Controller
         return response()->json(['data' => $staf]);
     }
 
-    // 3. Login email dan password (Owner & Admin)
+    // 3. Login username/email dan password (Owner & Admin)
     public function loginOffice(Request $request)
     {
         $validated = $request->validate([
-            'email' => 'required|email',
+            'username' => 'required|string|max:255',
             'password' => 'required|string',
         ]);
-        $email = strtolower($validated['email']);
-        $key = Str::transliterate($email . '|' . $request->ip());
+        $identifier = strtolower($validated['username']);
+        $key = Str::transliterate($identifier . '|' . $request->ip());
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
             return response()->json([
@@ -68,14 +68,17 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $user = User::where('email', $email)
+        $user = User::where(function ($query) use ($identifier) {
+            $query->where('username', $identifier)
+                ->orWhere('email', $identifier);
+        })
             ->whereIn('role', ['owner', 'admin'])
             ->where('is_active', true)
             ->first();
 
         if (!$user || !$user->password || !Hash::check($validated['password'], $user->password)) {
             RateLimiter::hit($key, 60);
-            return response()->json(['message' => 'Email atau password salah.'], 401);
+            return response()->json(['message' => 'Username/email atau password salah.'], 401);
         }
 
         RateLimiter::clear($key);
@@ -87,6 +90,7 @@ class AuthController extends Controller
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
+                'username' => $user->username,
                 'email' => $user->email,
                 'role' => $user->role,
             ],

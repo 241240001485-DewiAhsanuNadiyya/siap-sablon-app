@@ -44,16 +44,17 @@ Persyaratan: PHP 8.2+, Composer, Node.js, dan npm.
 
 ## Login pengembangan
 
-- Login kantor memakai email dan password. Akun owner/admin contoh belum memiliki password; atur masing-masing secara interaktif setelah migrasi:
+- Login kantor menerima username atau email. Pada setup lokal baru, isi `LOCAL_ADMIN_PASSWORD=admin` di `.env` sebelum `php artisan migrate --seed` untuk login admin dengan `admin` / `admin`. Seeder hanya memakai nilai ini pada environment `local`.
+- Jika database sudah pernah di-seed, atur password admin secara interaktif:
 
   ```powershell
-  php artisan user:set-password owner@decembersablon.id
-  php artisan user:set-password admin@decembersablon.id
+  php artisan user:set-password admin
   ```
 
-  Password diminta secara tersembunyi di terminal dan harus memiliki minimal 12 karakter.
+  Pada environment lokal, password minimal 5 karakter; untuk environment lain minimal 12 karakter. Akun owner bisa diatur dengan `php artisan user:set-password owner`.
 - Login workshop memakai PIN contoh `1234` (Kepala Produksi) atau `1111` (Operator).
 - PIN contoh hanya untuk pengembangan; ganti sebelum penggunaan nyata.
+- Jangan gunakan password `admin` di server produksi.
 
 ## Pengujian dan build
 

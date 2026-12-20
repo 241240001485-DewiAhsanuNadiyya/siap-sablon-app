@@ -17,11 +17,12 @@
 
             <form @submit.prevent="handleSubmit" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-[#18202C] mb-1.5">Email</label>
+                    <label class="block text-xs font-semibold text-[#18202C] mb-1.5">Username atau email</label>
                     <input
-                        v-model.trim="email"
-                        type="email"
+                        v-model.trim="username"
+                        type="text"
                         autocomplete="username"
+                        placeholder="admin"
                         required
                         class="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm text-[#18202C] focus:outline-none focus:border-[#1E293B] transition"
                     />
@@ -80,7 +81,7 @@ import { useAuthStore } from '../../stores/auth';
 const router = useRouter();
 const authStore = useAuthStore();
 
-const email = ref('');
+const username = ref('');
 const password = ref('');
 const loading = ref(false);
 const errorMsg = ref('');
@@ -89,10 +90,10 @@ async function handleSubmit() {
     loading.value = true;
     errorMsg.value = '';
     try {
-        await authStore.loginOffice(email.value, password.value);
+        await authStore.loginOffice(username.value, password.value);
         router.push('/office/dashboard');
     } catch (err) {
-        errorMsg.value = err.response?.data?.message || 'Email atau password salah.';
+        errorMsg.value = err.response?.data?.message || 'Username atau password salah.';
     } finally {
         loading.value = false;
     }

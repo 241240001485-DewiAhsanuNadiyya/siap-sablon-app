@@ -8,25 +8,30 @@ use Illuminate\Support\Facades\Hash;
 
 class SetUserPassword extends Command
 {
-    protected $signature = 'user:set-password {email : Email owner atau admin}';
+    protected $signature = 'user:set-password {user : Username atau email owner/admin}';
 
     protected $description = 'Atur password untuk akun kantor';
 
     public function handle(): int
     {
-        $user = User::where('email', strtolower($this->argument('email')))
+        $identifier = strtolower($this->argument('user'));
+        $user = User::where(function ($query) use ($identifier) {
+            $query->where('username', $identifier)
+                ->orWhere('email', $identifier);
+        })
             ->whereIn('role', ['owner', 'admin'])
             ->where('is_active', true)
             ->first();
 
         if (!$user) {
-            $this->error('Akun owner/admin aktif dengan email tersebut tidak ditemukan.');
+            $this->error('Akun owner/admin aktif dengan username atau email tersebut tidak ditemukan.');
             return self::FAILURE;
         }
 
-        $password = $this->secret('Password baru (minimal 12 karakter):');
-        if (!$password || strlen($password) < 12) {
-            $this->error('Password harus memiliki minimal 12 karakter.');
+        $minimumLength = app()->isLocal() ? 5 : 12;
+        $password = $this->secret("Password baru (minimal {$minimumLength} karakter):");
+        if (!$password || strlen($password) < $minimumLength) {
+            $this->error("Password harus memiliki minimal {$minimumLength} karakter.");
             return self::FAILURE;
         }
 

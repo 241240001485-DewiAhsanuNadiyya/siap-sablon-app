@@ -163,22 +163,28 @@ class BusinessApiTest extends TestCase
             ->assertJsonPath('data.no_whatsapp', null);
     }
 
-    public function test_office_login_requires_password_and_issues_a_token_for_office_accounts(): void
+    public function test_office_login_accepts_username_or_email_and_issues_a_token(): void
     {
         $this->owner->forceFill(['password' => Hash::make('correct-horse-battery-staple')])->save();
 
         $this->postJson('/api/auth/login', [
-            'email' => $this->owner->email,
+            'username' => $this->owner->username,
             'password' => 'wrong-password',
         ])->assertUnauthorized();
 
         $this->postJson('/api/auth/login', [
-            'email' => $this->owner->email,
+            'username' => $this->owner->username,
             'password' => 'correct-horse-battery-staple',
         ])
             ->assertOk()
             ->assertJsonPath('user.email', $this->owner->email)
+            ->assertJsonPath('user.username', $this->owner->username)
             ->assertJsonStructure(['token']);
+
+        $this->postJson('/api/auth/login', [
+            'username' => $this->owner->email,
+            'password' => 'correct-horse-battery-staple',
+        ])->assertOk();
     }
 
     private function buatPesanan(Pelanggan $pelanggan)
