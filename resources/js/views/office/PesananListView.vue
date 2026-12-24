@@ -17,6 +17,9 @@
             </router-link>
         </div>
 
+        <div v-if="actionMessage" class="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{{ actionMessage }}</div>
+        <div v-if="actionError" class="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ actionError }}</div>
+
         <!-- Bar Pencarian & Filter -->
         <div class="flex flex-col sm:flex-row gap-3 mb-5">
             <div class="relative flex-1">
@@ -79,6 +82,7 @@
                             <th class="py-3.5 px-4 font-bold">Total</th>
                             <th class="py-3.5 px-4 font-bold">Bayar</th>
                             <th class="py-3.5 px-4 font-bold">Deadline</th>
+                            <th class="py-3.5 px-5 font-bold">Tindakan</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -110,6 +114,13 @@
                                 </span>
                             </td>
                             <td class="py-3.5 px-4 text-slate-500">{{ formatDate(item.deadline_selesai) }}</td>
+                            <td class="py-3.5 px-5">
+                                <div class="flex gap-2">
+                                    <button v-if="Number(item.sisa_tagihan) > 0" class="text-blue-700" @click="openPayment(item)">Bayar</button>
+                                    <button v-if="item.status_pesanan === 'siap_diambil'" class="text-emerald-700" @click="markCompleted(item)">Selesaikan</button>
+                                    <a :href="`/p/${item.token_lacak}`" target="_blank" class="text-slate-500 underline">Lacak</a>
+                                </div>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -134,8 +145,38 @@
                         <span>{{ isMaklun(item) ? 'Maklun' : 'Full Order' }} • {{ totalQty(item) }} pcs</span>
                         <span class="font-bold text-[#18202C]">{{ formatRupiah(item.total_tagihan) }}</span>
                     </div>
+                    <div class="flex gap-3 text-xs">
+                        <button v-if="Number(item.sisa_tagihan) > 0" class="font-bold text-blue-700" @click="openPayment(item)">Catat pembayaran</button>
+                        <button v-if="item.status_pesanan === 'siap_diambil'" class="font-bold text-emerald-700" @click="markCompleted(item)">Tandai selesai/diambil</button>
+                        <a :href="`/p/${item.token_lacak}`" target="_blank" class="text-slate-500 underline">Lacak</a>
+                    </div>
                 </div>
             </div>
+        </div>
+
+        <div v-if="paymentOrder" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" @click.self="paymentOrder = null">
+            <form class="w-full max-w-md space-y-4 rounded-2xl bg-white p-5" @submit.prevent="submitPayment">
+                <h2 class="font-bold">Pembayaran {{ paymentOrder.kode_nota }}</h2>
+                <p class="text-xs text-slate-500">Sisa tagihan {{ formatRupiah(paymentOrder.sisa_tagihan) }}</p>
+                <label class="block text-xs font-semibold">Jenis pembayaran
+                    <select v-model="paymentForm.jenis_bayar" class="field mt-1">
+                        <option value="dp">DP</option><option value="cicilan">Cicilan</option><option value="pelunasan">Pelunasan</option>
+                    </select>
+                </label>
+                <label class="block text-xs font-semibold">Nominal
+                    <input v-model.number="paymentForm.nominal" required type="number" min="1" :max="paymentOrder.sisa_tagihan" class="field mt-1">
+                </label>
+                <label class="block text-xs font-semibold">Metode
+                    <select v-model="paymentForm.metode_bayar" class="field mt-1">
+                        <option value="tunai">Tunai</option><option value="transfer_bca">Transfer BCA</option>
+                        <option value="transfer_bri">Transfer BRI</option><option value="qris">QRIS</option>
+                    </select>
+                </label>
+                <div class="flex gap-2">
+                    <button :disabled="submittingPayment" class="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white">Simpan pembayaran</button>
+                    <button type="button" class="rounded-xl border px-4 py-2 text-xs font-bold" @click="paymentOrder = null">Batal</button>
+                </div>
+            </form>
         </div>
     </div>
 </template>
@@ -150,6 +191,11 @@ const loading = ref(false);
 const search = ref('');
 const activeTab = ref('semua');
 const errorMsg = ref('');
+const actionMessage = ref('');
+const actionError = ref('');
+const paymentOrder = ref(null);
+const submittingPayment = ref(false);
+const paymentForm = ref({ jenis_bayar: 'pelunasan', metode_bayar: 'tunai', nominal: 0 });
 
 const tabs = [
     { value: 'semua', label: 'Semua' },
@@ -205,5 +251,42 @@ async function fetchPesanan() {
     }
 }
 
+function openPayment(order) {
+    actionError.value = '';
+    actionMessage.value = '';
+    paymentOrder.value = order;
+    paymentForm.value = { jenis_bayar: 'pelunasan', metode_bayar: 'tunai', nominal: Number(order.sisa_tagihan) };
+}
+async function submitPayment() {
+    submittingPayment.value = true;
+    actionError.value = '';
+    try {
+        await api.post(`/pesanan/${paymentOrder.value.id}/pembayaran`, paymentForm.value);
+        paymentOrder.value = null;
+        actionMessage.value = 'Pembayaran berhasil dicatat.';
+        await fetchPesanan();
+    } catch (error) {
+        actionError.value = Object.values(error.response?.data?.errors || {}).flat().join(' ')
+            || error.response?.data?.message || 'Pembayaran gagal dicatat.';
+    } finally {
+        submittingPayment.value = false;
+    }
+}
+async function markCompleted(order) {
+    actionError.value = '';
+    actionMessage.value = '';
+    try {
+        await api.post(`/pesanan/${order.id}/selesai`);
+        actionMessage.value = 'Pesanan ditandai selesai/diambil.';
+        await fetchPesanan();
+    } catch (error) {
+        actionError.value = error.response?.data?.message || 'Pesanan belum dapat diselesaikan.';
+    }
+}
+
 onMounted(fetchPesanan);
 </script>
+
+<style scoped>
+.field { @apply w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:outline-none focus:border-slate-700; }
+</style>

@@ -23,6 +23,19 @@
                     <LayoutDashboard class="w-3.5 h-3.5" />
                     <span class="hidden sm:inline">Kantor</span>
                 </router-link>
+                <router-link
+                    v-if="authStore.user?.role === 'kepala_produksi'"
+                    to="/workshop/klaim"
+                    class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-[#18202C] text-xs font-bold"
+                >
+                    Klaim belanja
+                </router-link>
+                <router-link
+                    to="/workshop/spk"
+                    class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-[#18202C] text-xs font-bold"
+                >
+                    Antrean SPK
+                </router-link>
 
                 <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 text-xs font-semibold text-[#18202C]">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>

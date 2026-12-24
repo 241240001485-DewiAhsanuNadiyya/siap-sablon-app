@@ -15,8 +15,23 @@
                 <p class="text-xs text-slate-500 mt-1">Masuk ke Panel Manajemen Workshop</p>
             </div>
 
+            <button
+                v-if="googleEnabled"
+                type="button"
+                @click="loginGoogle"
+                class="w-full py-3 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-[#18202C] hover:bg-slate-50 transition"
+            >
+                Masuk dengan Google
+            </button>
+
+            <div v-if="localPasswordEnabled" class="my-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <span class="h-px flex-1 bg-slate-200"></span>
+                <span>Pengembangan lokal</span>
+                <span class="h-px flex-1 bg-slate-200"></span>
+            </div>
+
             <form @submit.prevent="handleSubmit" class="space-y-4">
-                <div>
+                <div v-if="localPasswordEnabled">
                     <label class="block text-xs font-semibold text-[#18202C] mb-1.5">Username atau email</label>
                     <input
                         v-model.trim="username"
@@ -27,7 +42,7 @@
                         class="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm text-[#18202C] focus:outline-none focus:border-[#1E293B] transition"
                     />
                 </div>
-                <div>
+                <div v-if="localPasswordEnabled">
                     <label class="block text-xs font-semibold text-[#18202C] mb-1.5">Password</label>
                     <input
                         v-model="password"
@@ -41,6 +56,7 @@
                     {{ errorMsg }}
                 </div>
                 <button
+                    v-if="localPasswordEnabled"
                     type="submit"
                     :disabled="loading"
                     class="w-full py-3.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white font-semibold text-sm shadow-sm transition cursor-pointer disabled:opacity-60"
@@ -48,6 +64,9 @@
                     {{ loading ? 'Memverifikasi...' : 'Masuk ke Dashboard' }}
                 </button>
             </form>
+            <p v-if="!googleEnabled && !localPasswordEnabled" class="mt-4 text-center text-xs text-amber-700">
+                Login Google belum dikonfigurasi. Hubungi administrator aplikasi.
+            </p>
 
             <div class="mt-6 p-4 rounded-2xl bg-white border border-slate-200">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -73,18 +92,42 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { Shirt, KeyRound } from 'lucide-vue-next';
 import { useAuthStore } from '../../stores/auth';
+import api from '../../services/api';
 
 const router = useRouter();
+const route = useRoute();
 const authStore = useAuthStore();
 
 const username = ref('');
 const password = ref('');
 const loading = ref(false);
 const errorMsg = ref('');
+const googleEnabled = ref(false);
+const localPasswordEnabled = ref(false);
+
+onMounted(async () => {
+    try {
+        const { data } = await api.get('/auth/config');
+        googleEnabled.value = data.google_oauth_enabled;
+        localPasswordEnabled.value = data.local_password_enabled;
+        if (route.query.oauth_code) {
+            await authStore.loginGoogle(String(route.query.oauth_code));
+            await router.replace('/office/dashboard');
+        } else if (route.query.oauth_error) {
+            errorMsg.value = String(route.query.oauth_error);
+        }
+    } catch (error) {
+        errorMsg.value = error.response?.data?.message || 'Konfigurasi login gagal dimuat.';
+    }
+});
+
+function loginGoogle() {
+    window.location.assign('/auth/google/redirect');
+}
 
 async function handleSubmit() {
     loading.value = true;

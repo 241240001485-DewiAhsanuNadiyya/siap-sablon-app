@@ -10,7 +10,7 @@ class PesananHppRealisasi extends Model
 
     protected $fillable = [
         'pesanan_id', 'komponen_hpp_id', 'nama_komponen_snapshot',
-        'kelompok_biaya', 'nominal_estimasi', 'nominal_aktual', 'keterangan',
+        'kelompok_biaya', 'sumber_data', 'nominal_estimasi', 'nominal_aktual', 'keterangan',
     ];
 
     protected $casts = [

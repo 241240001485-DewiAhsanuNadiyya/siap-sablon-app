@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AturanLoyalty;
-use App\Models\MutasiPoin;
 use App\Models\Pembayaran;
 use App\Models\Pesanan;
 use App\Models\TransaksiKas;
@@ -40,6 +38,8 @@ class PesananPaymentService
             'pesanan_id' => $pesanan->id,
             'pembayaran_id' => $pembayaran->id,
             'jenis_kas' => 'masuk',
+            'metode_pembayaran' => $data['metode_bayar'],
+            'status_verifikasi' => 'approved',
             'kategori_kas' => 'Pembayaran ' . $pesanan->kode_nota,
             'nominal' => $nominal,
             'tanggal_transaksi' => now()->toDateString(),
@@ -55,38 +55,11 @@ class PesananPaymentService
             'total_terbayar' => $totalTerbayar,
             'sisa_tagihan' => $sisaBaru,
             'status_pembayaran' => $statusPembayaran,
-            'status_pesanan' => $lunas ? 'antrean_produksi' : $pesanan->status_pesanan,
+            'status_pesanan' => $lunas && in_array($pesanan->status_pesanan, ['menunggu_dp', 'antrean_produksi'], true)
+                ? 'antrean_produksi'
+                : $pesanan->status_pesanan,
         ]);
-
-        if ($lunas) {
-            $this->beriPoinJikaMemenuhiSyarat($pesanan);
-        }
 
         return $pembayaran;
-    }
-
-    private function beriPoinJikaMemenuhiSyarat(Pesanan $pesanan): void
-    {
-        $aturan = AturanLoyalty::where('is_active', true)->first();
-        $jumlahPcs = (int) $pesanan->detail()->sum('qty');
-
-        if (!$aturan || $jumlahPcs < $aturan->syarat_minimal_qty || $aturan->nominal_per_poin <= 0) {
-            return;
-        }
-
-        $jumlahPoin = (int) floor($pesanan->total_tagihan / $aturan->nominal_per_poin);
-        if ($jumlahPoin <= 0) {
-            return;
-        }
-
-        $pesanan->pelanggan()->increment('saldo_poin', $jumlahPoin);
-
-        MutasiPoin::create([
-            'pelanggan_id' => $pesanan->pelanggan_id,
-            'pesanan_id' => $pesanan->id,
-            'jenis_mutasi' => 'dapat',
-            'jumlah_poin' => $jumlahPoin,
-            'keterangan' => 'Reward pelunasan ' . $pesanan->kode_nota,
-        ]);
     }
 }

@@ -165,7 +165,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
     Shirt, X, Menu, LayoutDashboard, FileText, Users,
-    Package, Wallet, BarChart2, FileSpreadsheet, Wrench, LogOut
+    Package, Wallet, BarChart2, FileSpreadsheet, Wrench, LogOut, Settings2, ClipboardList
 } from 'lucide-vue-next';
 import { useAuthStore } from '../stores/auth';
 
@@ -177,8 +177,10 @@ const sidebarOpen = ref(false);
 const menuOperasional = [
     { to: '/office/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/office/pesanan', label: 'Nota & SPK', icon: FileText },
+    { to: '/office/spk', label: 'Kontrol SPK', icon: ClipboardList },
     { to: '/office/pelanggan', label: 'Pelanggan & Poin', icon: Users },
     { to: '/office/katalog', label: 'Katalog & Bahan', icon: Package },
+    { to: '/office/master-data', label: 'Master Data & Aturan', icon: Settings2 },
 ];
 
 const menuKeuangan = [

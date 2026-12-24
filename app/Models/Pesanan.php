@@ -12,6 +12,9 @@ class Pesanan extends Model
         'kode_nota', 'token_lacak', 'pelanggan_id', 'user_id',
         'tanggal_masuk', 'deadline_selesai', 'subtotal_harga',
         'poin_ditukar', 'nominal_diskon_poin', 'diskon_manual',
+        'tipe_diskon_nota', 'nilai_diskon_nota',
+        'total_qty_bayar', 'total_qty_free', 'total_qty_produksi',
+        'referral_no_whatsapp', 'poin_rewarded_at', 'selesai_pada',
         'total_tagihan', 'total_terbayar', 'sisa_tagihan',
         'status_pembayaran', 'status_pesanan', 'catatan_order',
     ];
@@ -20,11 +23,14 @@ class Pesanan extends Model
         'tanggal_masuk' => 'date',
         'deadline_selesai' => 'date',
         'subtotal_harga' => 'decimal:2',
+        'nilai_diskon_nota' => 'decimal:2',
         'nominal_diskon_poin' => 'decimal:2',
         'diskon_manual' => 'decimal:2',
         'total_tagihan' => 'decimal:2',
         'total_terbayar' => 'decimal:2',
         'sisa_tagihan' => 'decimal:2',
+        'poin_rewarded_at' => 'datetime',
+        'selesai_pada' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -74,7 +80,7 @@ class Pesanan extends Model
 
     public function spk()
     {
-        return $this->hasOne(SpkProduksi::class, 'pesanan_id');
+        return $this->hasMany(SpkProduksi::class, 'pesanan_id');
     }
 
     public function transaksiKas()

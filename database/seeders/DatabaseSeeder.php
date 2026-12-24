@@ -313,11 +313,11 @@ class DatabaseSeeder extends Seeder
 
         // 7. Aturan Loyalty Poin
         AturanLoyalty::create([
-            'is_active' => true,
-            'syarat_minimal_qty' => 12,
-            'nominal_per_poin' => 100000,
-            'nilai_tukar_per_poin' => 2500,
-            'masa_berlaku_hari' => 365,
+            'is_active' => false,
+            'syarat_minimal_qty' => 0,
+            'nominal_per_poin' => 0,
+            'nilai_tukar_per_poin' => 0,
+            'masa_berlaku_hari' => 0,
         ]);
     }
 }

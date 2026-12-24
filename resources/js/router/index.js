@@ -10,8 +10,12 @@ import PelangganView from '../views/office/PelangganView.vue';
 import KatalogView from '../views/office/KatalogView.vue';
 import KeuanganView from '../views/office/KeuanganView.vue';
 import LaporanView from '../views/office/LaporanView.vue';
+import MasterDataView from '../views/office/MasterDataView.vue';
 import WorkshopLayout from '../layouts/WorkshopLayout.vue';
 import SpkQueueView from '../views/workshop/SpkQueueView.vue';
+import KlaimBelanjaView from '../views/workshop/KlaimBelanjaView.vue';
+import PublicTrackingView from '../views/PublicTrackingView.vue';
+import SpkManagementView from '../views/office/SpkManagementView.vue';
 
 const router = createRouter({
     history: createWebHistory(),
@@ -19,6 +23,8 @@ const router = createRouter({
         { path: '/', redirect: '/login' },
         { path: '/login', component: LoginOffice },
         { path: '/workshop/login', component: LoginWorkshop },
+        { path: '/p/:token', component: PublicTrackingView },
+        { path: '/produksi', component: SpkQueueView },
         {
             path: '/office',
             component: OfficeLayout,
@@ -31,6 +37,8 @@ const router = createRouter({
                 { path: 'katalog', component: KatalogView },
                 { path: 'keuangan', component: KeuanganView },
                 { path: 'laporan', component: LaporanView },
+                { path: 'master-data', component: MasterDataView },
+                { path: 'spk', component: SpkManagementView },
             ],
         },
         {
@@ -40,6 +48,7 @@ const router = createRouter({
             children: [
                 { path: '', redirect: '/workshop/spk' },
                 { path: 'spk', name: 'workshop.spk', component: SpkQueueView },
+                { path: 'klaim', component: KlaimBelanjaView, meta: { roles: ['kepala_produksi'] } },
             ],
         },
     ],
@@ -47,6 +56,9 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
     const auth = useAuthStore();
+    if (to.path === '/produksi') {
+        return next(auth.isAuthenticated ? '/workshop/spk' : '/workshop/login');
+    }
     if (to.meta.requiresAuth && !auth.isAuthenticated) {
         return next('/login');
     }

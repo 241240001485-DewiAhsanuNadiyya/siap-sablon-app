@@ -9,8 +9,10 @@ class SpkProduksi extends Model
     protected $table = 'spk_produksi';
 
     protected $fillable = [
-        'nomor_spk', 'pesanan_id', 'kepala_produksi_id', 'progres_persen',
-        'status_spk', 'instruksi_khusus', 'mulai_pada', 'selesai_pada',
+        'nomor_spk', 'pesanan_id', 'pesanan_detail_id', 'kepala_produksi_id', 'progres_persen',
+        'status_spk', 'versi_spk', 'status_desain', 'instruksi_khusus', 'warna_kain',
+        'jenis_tinta', 'posisi_sablon', 'jumlah_warna_screen', 'mockup_url',
+        'mulai_pada', 'selesai_pada',
     ];
 
     protected $casts = [
@@ -31,5 +33,25 @@ class SpkProduksi extends Model
     public function tahapanLog()
     {
         return $this->hasMany(SpkTahapanLog::class, 'spk_id');
+    }
+
+    public function detail()
+    {
+        return $this->belongsTo(PesananDetail::class, 'pesanan_detail_id');
+    }
+
+    public function logBaca()
+    {
+        return $this->hasMany(LogBacaSpk::class, 'spk_id');
+    }
+
+    public function logRevisi()
+    {
+        return $this->hasMany(LogRevisiSpk::class, 'spk_id');
+    }
+
+    public function logProgres()
+    {
+        return $this->hasMany(LogProgresSpk::class, 'spk_id');
     }
 }

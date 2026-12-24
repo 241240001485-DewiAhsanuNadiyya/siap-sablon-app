@@ -34,6 +34,11 @@ export const useAuthStore = defineStore('auth', {
             this.setSession(data.user, data.token);
             return data;
         },
+        async loginGoogle(code) {
+            const { data } = await api.post('/auth/google/exchange', { code });
+            this.setSession(data.user, data.token);
+            return data;
+        },
     
         async loginWorkshop(userId, pin) {
             const { data } = await api.post('/auth/login-pin', { user_id: userId, pin });
